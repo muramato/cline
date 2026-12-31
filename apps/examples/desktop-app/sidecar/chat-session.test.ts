@@ -3547,3 +3547,124 @@ describe("queue steering routing", () => {
 		}
 	});
 });
+describe("toggle_mode", () => {
+	it("returns the target mode without consuming a draft when no session is active", async () => {
+		const ctx = {
+			...localRuntimeContext({}),
+			liveSessions: new Map(),
+		} as unknown as SidecarContext;
+		const result = (await handleChatSessionCommand(ctx, {
+			action: "toggle_mode",
+			config: { environmentId: "local", mode: "plan" },
+		})) as { ok?: boolean; mode?: string; consumed?: boolean };
+		expect(result).toMatchObject({ ok: true, mode: "plan", consumed: false });
+	});
+
+	it("rebuilds an idle session for the new mode and auto-continues plan -> act", async () => {
+		const start = vi.fn(async (..._args: unknown[]) => ({ sessionId: "s1" }));
+		const stop = vi.fn(async () => undefined);
+		const send = vi.fn(async (..._args: unknown[]) => undefined);
+		const abort = vi.fn(async () => undefined);
+		const readMessages = vi.fn(async () => [
+			{ role: "user", content: "plan please" },
+		]);
+		const readSessionCompactionState = vi.fn(async () => undefined);
+		const updateSessionConnection = vi.fn(async () => undefined);
+		const liveSession = {
+			config: {
+				provider: "cline",
+				model: "m",
+				mode: "plan",
+				environmentId: "local",
+			},
+			messages: [],
+			promptsInQueue: [],
+			busy: false,
+			startedAt: Date.now(),
+			status: "idle",
+		};
+		const ctx = {
+			...localRuntimeContext(
+				{
+					start,
+					stop,
+					send,
+					abort,
+					readMessages,
+					readSessionCompactionState,
+					updateSessionConnection,
+				},
+				{ sessionIds: ["s1"] },
+			),
+			liveSessions: new Map([["s1", liveSession]]),
+		} as unknown as SidecarContext;
+		const result = (await handleChatSessionCommand(ctx, {
+			action: "toggle_mode",
+			sessionId: "s1",
+			config: { environmentId: "local", mode: "act" },
+		})) as { ok?: boolean; mode?: string; consumed?: boolean };
+		expect(result).toMatchObject({ ok: true, mode: "act", consumed: true });
+		expect(stop).toHaveBeenCalledWith("s1");
+		// splitCoreSessionConfig nests the session config under `config`.
+		const restartConfig = start.mock.calls.at(-1)?.[0] as {
+			config?: { mode?: string };
+		};
+		expect(restartConfig.config?.mode).toBe("act");
+		expect(liveSession.config.mode).toBe("act");
+		// The plan -> act switch auto-continues with the canned approval
+		// prompt, and the recorded mode switch rides along as a <mode_notice>.
+		expect(send).toHaveBeenCalledTimes(1);
+		const dispatched = send.mock.calls[0]?.[0] as { prompt?: string };
+		expect(dispatched.prompt).toContain(
+			"<mode_notice>The user switched from plan mode to act mode before sending this message.</mode_notice>",
+		);
+		expect(dispatched.prompt).toContain(
+			"The user approved switching to act mode. Continue with the approved plan now.",
+		);
+	});
+
+	it("keeps the draft for act -> plan switches without auto-continuing", async () => {
+		const start = vi.fn(async (..._args: unknown[]) => ({ sessionId: "s1" }));
+		const stop = vi.fn(async () => undefined);
+		const send = vi.fn(async (..._args: unknown[]) => undefined);
+		const ctx = {
+			...localRuntimeContext(
+				{
+					start,
+					stop,
+					send,
+					abort: vi.fn(async () => undefined),
+					readMessages: vi.fn(async () => []),
+					readSessionCompactionState: vi.fn(async () => undefined),
+					updateSessionConnection: vi.fn(async () => undefined),
+				},
+				{ sessionIds: ["s1"] },
+			),
+			liveSessions: new Map([
+				[
+					"s1",
+					{
+						config: { provider: "cline", model: "m", mode: "act" },
+						messages: [],
+						promptsInQueue: [],
+						busy: false,
+						startedAt: Date.now(),
+						status: "idle",
+					},
+				],
+			]),
+		} as unknown as SidecarContext;
+		const result = (await handleChatSessionCommand(ctx, {
+			action: "toggle_mode",
+			sessionId: "s1",
+			prompt: "keep me",
+			config: { environmentId: "local", mode: "plan" },
+		})) as { ok?: boolean; mode?: string; consumed?: boolean };
+		expect(result).toMatchObject({ ok: true, mode: "plan", consumed: false });
+		expect(send).not.toHaveBeenCalled();
+		const restartConfig = start.mock.calls.at(-1)?.[0] as {
+			config?: { mode?: string };
+		};
+		expect(restartConfig.config?.mode).toBe("plan");
+	});
+});

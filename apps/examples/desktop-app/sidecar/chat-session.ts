@@ -37,7 +37,10 @@ import {
 	buildClineSystemPrompt,
 	type ConsecutiveMistakeLimitContext,
 	type ConsecutiveMistakeLimitDecision,
+	createModeSwitchNoticeTracker,
 	formatUserCommandBlock,
+	formatModeSwitchNotice,
+	type ModeSwitchNoticeTracker,
 	type SessionPluginIssue,
 } from "@cline/shared";
 import { isWorkspaceTrusted } from "@cline/shared/storage";
@@ -723,6 +726,47 @@ export function resolveDesktopSessionMode(
 			: "act";
 }
 
+/** Mirrors the VS Code extension's act-mode continuation prompt (sdk-user-message-mapping.ts). */
+const ACT_MODE_CONTINUATION_PROMPT =
+	"The user approved switching to act mode. Continue with the approved plan now.";
+
+/** The Plan/Act UI only knows two modes; yolo and anything unknown read as act. */
+function readUiMode(config: JsonRecord): "act" | "plan" {
+	return resolveDesktopSessionMode(config) === "plan" ? "plan" : "act";
+}
+
+// Per-session mode-switch trackers, mirroring the VS Code extension's
+// SdkModeCoordinator: a UI toggle is recorded and stamped as a <mode_notice>
+// onto the next outbound message so the model knows exactly when the switch
+// happened. A round trip before any message cancels out (shared tracker).
+const modeSwitchNoticeTrackers = new Map<string, ModeSwitchNoticeTracker>();
+
+function recordModeSwitchNotice(
+	sessionId: string,
+	from: "act" | "plan",
+	to: "act" | "plan",
+): void {
+	if (from === to) return;
+	let tracker = modeSwitchNoticeTrackers.get(sessionId);
+	if (!tracker) {
+		tracker = createModeSwitchNoticeTracker();
+		modeSwitchNoticeTrackers.set(sessionId, tracker);
+	}
+	tracker.record(from, to);
+}
+
+/**
+ * Returns the <mode_notice> prefix (if any) pending for the session's next
+ * outbound message, consuming it. The core runtime wraps the prompt in
+ * <user_input mode="...">, so the notice lands inside the wrapper exactly
+ * like the CLI/extension transcripts.
+ */
+function takeModeSwitchNoticePrefix(sessionId: string): string {
+	const notice = modeSwitchNoticeTrackers.get(sessionId)?.consume() ?? null;
+	if (!notice) return "";
+	return `${formatModeSwitchNotice(notice.from, notice.to)}\n`;
+}
+
 export function buildSessionConnectionUpdate(
 	config: JsonRecord,
 ): SessionConnectionUpdate {
@@ -1255,6 +1299,7 @@ async function handleAttach(
 		status: session.status,
 		provider: session.provider,
 		model: session.model,
+		mode: existing ? readUiMode(existing.config) : readUiMode(baseAttachedConfig),
 		cwd: session.cwd,
 		workspaceRoot: session.workspaceRoot,
 		prompt: session.prompt,
@@ -1385,6 +1430,79 @@ async function rebuildSessionForProviderChange(
 			throw new AggregateError(
 				[replacementError, rollbackError],
 				"Provider switch and rollback both failed",
+			);
+		}
+		throw replacementError;
+	}
+}
+
+/**
+ * Rebuilds a live session under a new Plan/Act mode, mirroring the VS Code
+ * extension's SdkModeCoordinator session replacement: the system prompt and
+ * tool preset are resolved at session start, so a mode change must replace
+ * the session (same id, messages and compaction state preserved) for the new
+ * mode's tools and prompt contract to take effect. On failure the previous
+ * config is restored so the session keeps the tools it was built for.
+ */
+async function rebuildSessionForModeChange(
+	ctx: SidecarContext,
+	binding: SessionRuntimeBinding,
+	sessionId: string,
+	previousConfig: JsonRecord,
+	nextConfig: JsonRecord,
+): Promise<void> {
+	const manager = binding.sessionManager;
+	const [messages, compactionState, previousSystemPrompt, nextSystemPrompt] =
+		await Promise.all([
+			manager.readMessages(sessionId),
+			manager.readSessionCompactionState(sessionId).catch((error) => {
+				ctx.logger?.log?.("Failed to read desktop session compaction state", {
+					sessionId,
+					error,
+					severity: "warn",
+				});
+				return undefined;
+			}),
+			binding.kind === "ssh"
+				? readExplicitSystemPrompt(previousConfig)
+				: resolveSystemPrompt(previousConfig),
+			binding.kind === "ssh"
+				? readExplicitSystemPrompt(nextConfig)
+				: resolveSystemPrompt(nextConfig),
+		]);
+
+	cancelSidecarMistakeQuestions(ctx, sessionId, "Session mode changed");
+	await manager.stop(sessionId);
+	let replacementStarted = false;
+	try {
+		await startRebuiltSession(
+			manager,
+			ctx,
+			sessionId,
+			nextConfig,
+			nextSystemPrompt,
+			messages,
+			compactionState,
+		);
+		replacementStarted = true;
+	} catch (replacementError) {
+		try {
+			if (replacementStarted) {
+				await manager.stop(sessionId);
+			}
+			await startRebuiltSession(
+				manager,
+				ctx,
+				sessionId,
+				previousConfig,
+				previousSystemPrompt,
+				messages,
+				compactionState,
+			);
+		} catch (rollbackError) {
+			throw new AggregateError(
+				[replacementError, rollbackError],
+				"Mode switch and rollback both failed",
 			);
 		}
 		throw replacementError;
@@ -1768,6 +1886,14 @@ async function handleSendOnce(
 			request.config &&
 			hasProviderChanged(session.config, request.config),
 	);
+	const modeChanged = Boolean(
+		session &&
+			request.config?.mode !== undefined &&
+			readUiMode(session.config) !== readUiMode(request.config),
+	);
+	// Captured before the busy flag is flipped below: a mode change may only
+	// rebuild an idle session (the authoritative toggle path handles busy).
+	const wasBusyBeforeSend = session?.busy ?? false;
 	if (providerChanged && session?.busy) {
 		throw new Error("Cannot switch providers while a turn is running");
 	}
@@ -1787,6 +1913,10 @@ async function handleSendOnce(
 	try {
 		if ((request.config || binding.kind === "ssh") && nextConfig) {
 			if (providerChanged && session) {
+				// The provider rebuild already starts the replacement under
+				// nextConfig (mode included); record the notice for it too.
+				const modeFrom = readUiMode(session.config);
+				const modeTo = readUiMode(nextConfig);
 				await rebuildSessionForProviderChange(
 					ctx,
 					binding,
@@ -1794,6 +1924,24 @@ async function handleSendOnce(
 					session.config,
 					nextConfig,
 				);
+				if (modeChanged) recordModeSwitchNotice(sessionId, modeFrom, modeTo);
+			} else if (modeChanged && session && binding.kind !== "ssh") {
+				// Safety net for config drift (e.g. a hydrated pane whose mode
+				// differs from the live session): the session runs the mode it
+				// was started with, so replace it before dispatching. A busy
+				// session is left alone — the toggle_mode action owns busy
+				// mode switches.
+				if (!wasBusyBeforeSend) {
+					const modeFrom = readUiMode(session.config);
+					await rebuildSessionForModeChange(
+						ctx,
+						binding,
+						sessionId,
+						session.config,
+						nextConfig,
+					);
+					recordModeSwitchNotice(sessionId, modeFrom, readUiMode(nextConfig));
+				}
 			} else if (
 				binding.kind === "ssh" ||
 				!session ||
@@ -1833,6 +1981,13 @@ async function handleSendOnce(
 			}
 		}
 
+		// A mode switch recorded earlier (toggle_mode, or the drift rebuild
+		// above) rides along with this outbound message as a <mode_notice>.
+		const modeNoticePrefix = takeModeSwitchNoticePrefix(sessionId);
+		const dispatchPrompt = modeNoticePrefix
+			? `${modeNoticePrefix}${runtimePrompt}`
+			: runtimePrompt;
+
 		if (
 			binding.kind === "ssh" &&
 			(request.attachments?.userFiles?.length ?? 0) > 0
@@ -1858,7 +2013,7 @@ async function handleSendOnce(
 			const queuePrompt = () =>
 				manager.send({
 					sessionId,
-					prompt: runtimePrompt,
+					prompt: dispatchPrompt,
 					delivery: "queue",
 					userImages: request.attachments?.userImages,
 					userFiles,
@@ -1917,7 +2072,7 @@ async function handleSendOnce(
 		try {
 			result = await manager.send({
 				sessionId,
-				prompt: runtimePrompt,
+				prompt: dispatchPrompt,
 				delivery,
 				userImages: request.attachments?.userImages,
 				userFiles,
@@ -2061,6 +2216,136 @@ async function handleAbort(
 		session.status = "aborted";
 	}
 	return { sessionId, ok: true };
+}
+
+/**
+ * Toggles a live session between Plan and Act modes, mirroring the VS Code
+ * extension's togglePlanActMode flow: abort a running turn, replace the
+ * session with one built for the new mode, record a <mode_notice> for the
+ * next message, and auto-continue a plan -> act switch (the composer draft,
+ * or the canned approval prompt when nothing was typed, drives execution
+ * immediately).
+ *
+ * `request.prompt` carries the composer draft; `request.config.mode` the
+ * target mode. Returns whether the draft was consumed so the webview can
+ * clear or restore it.
+ */
+async function handleToggleMode(
+	ctx: SidecarContext,
+	request: ChatSessionCommandRequest,
+): Promise<unknown> {
+	const targetMode = readUiMode(request.config ?? {});
+	const sessionId = request.sessionId?.trim();
+	if (!sessionId) {
+		// No session yet: the webview keeps the mode in its config for the
+		// next session start (mirrors the extension's setting-only toggle
+		// when no task is active).
+		return { ok: true, mode: targetMode, consumed: false };
+	}
+	const binding = getSessionRuntimeBinding(
+		ctx,
+		sessionId,
+		readEnvironmentId(request.config),
+	);
+	const session = ctx.liveSessions.get(sessionId);
+	if (!session) {
+		return { sessionId, ok: true, mode: targetMode, consumed: false };
+	}
+	const currentMode = readUiMode(session.config);
+	if (currentMode === targetMode) {
+		return { sessionId, ok: true, mode: targetMode, consumed: false };
+	}
+	if (session.transitioningProvider) {
+		throw new Error("A provider switch is already in progress");
+	}
+	const manager = binding.sessionManager;
+	if (session.busy || hasActiveWorkspaceTurn(session)) {
+		// Mirror cancelRunningTurnForModeChange: a mode switch cancels the
+		// in-flight turn before the session is replaced.
+		cancelHubReconnect(sessionId);
+		manualCompactions.get(sessionId)?.abort();
+		cancelSidecarMistakeQuestions(ctx, sessionId, "Mode changed");
+		try {
+			await manager.abort(sessionId, "user_abort");
+		} catch (error) {
+			ctx.logger?.error?.("Failed to abort session during mode change", {
+				sessionId,
+				error,
+			});
+		}
+		session.busy = false;
+		session.status = "aborted";
+	}
+	const previousConfig = session.config;
+	const nextConfig: JsonRecord = { ...previousConfig, mode: targetMode };
+	await rebuildSessionForModeChange(
+		ctx,
+		binding,
+		sessionId,
+		previousConfig,
+		nextConfig,
+	);
+	session.config = nextConfig;
+	session.status = "idle";
+	// Record only after the replacement succeeded: a failed rebuild keeps the
+	// old tools, and a notice for a switch that never took effect would lie
+	// to the model.
+	recordModeSwitchNotice(sessionId, currentMode, targetMode);
+
+	const draft = request.prompt?.trim() ?? "";
+	// Plan -> Act auto-continue: execution starts immediately with the user's
+	// draft (or the canned approval prompt when nothing was typed), matching
+	// the extension's autoContinue.
+	const autoContinue = currentMode === "plan" && targetMode === "act";
+	if (!autoContinue) {
+		return { sessionId, ok: true, mode: targetMode, consumed: false };
+	}
+	const workspacePath =
+		readWorkspacePath(previousConfig) ?? ctx.localWorkspaceRoot;
+	const continuationText = draft || ACT_MODE_CONTINUATION_PROMPT;
+	const runtimePrompt =
+		binding.kind === "ssh"
+			? continuationText
+			: await resolveDesktopRuntimePrompt(
+					ctx,
+					workspacePath,
+					continuationText,
+					targetMode,
+				);
+	// The notice recorded above rides along with the continuation send.
+	const noticePrefix = takeModeSwitchNoticePrefix(sessionId);
+	const dispatchPrompt = noticePrefix
+		? `${noticePrefix}${runtimePrompt}`
+		: runtimePrompt;
+	const userFiles = materializeUserFiles(
+		sessionId,
+		request.attachments?.userFiles,
+	);
+	// Fire-and-forget: the toggle must not block on the whole turn, exactly
+	// like the extension's fireAndForgetSend continuation.
+	session.busy = true;
+	session.prompt = continuationText;
+	session.status = "running";
+	void (async () => {
+		try {
+			await manager.send({
+				sessionId,
+				prompt: dispatchPrompt,
+				userImages: request.attachments?.userImages,
+				userFiles,
+			});
+			session.status = "idle";
+		} catch (error) {
+			session.status = "error";
+			ctx.logger?.error?.("Mode-switch continuation failed", {
+				sessionId,
+				error,
+			});
+		} finally {
+			session.busy = false;
+		}
+	})();
+	return { sessionId, ok: true, mode: targetMode, consumed: true };
 }
 
 async function handleFork(
@@ -2575,6 +2860,7 @@ const ACTION_HANDLERS: Record<
 	steer_prompt: handleSteerPrompt,
 	update_pending_prompt: handleUpdatePendingPrompt,
 	remove_pending_prompt: handleRemovePendingPrompt,
+	toggle_mode: handleToggleMode,
 };
 
 export async function handleChatSessionCommand(

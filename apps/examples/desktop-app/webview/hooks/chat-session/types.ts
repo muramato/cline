@@ -139,6 +139,10 @@ export type ChatSessionCommandResponse = {
 	queued?: boolean;
 	/** A plugin slash command ran in the sidecar and no turn was started. */
 	commandHandled?: boolean;
+	/** Plan/Act mode of the session after a toggle_mode command. */
+	mode?: "act" | "plan";
+	/** Whether a toggle_mode command consumed the composer draft. */
+	consumed?: boolean;
 	/** One line per plugin the started session could not load. */
 	pluginWarnings?: string[];
 	recoveredAfterDisconnect?: boolean;

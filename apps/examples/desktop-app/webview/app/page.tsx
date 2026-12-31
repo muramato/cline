@@ -1599,6 +1599,7 @@ function ChatThreadPane({
 		setConfig,
 		setWorkspacePath,
 		sendPrompt,
+		toggleMode,
 		steerPromptInQueue,
 		updatePromptInQueue,
 		removePromptInQueue,
@@ -3011,14 +3012,25 @@ function ChatThreadPane({
 		},
 		[setConfig],
 	);
-	const handleModeToggle = useCallback(
-		() =>
-			setConfig((prev) => ({
-				...prev,
-				mode: prev.mode === "plan" ? "act" : "plan",
-			})),
-		[setConfig],
-	);
+	const handleModeToggle = useCallback(() => {
+		const nextMode = config.mode === "plan" ? "act" : "plan";
+		// Carry the composer draft with the toggle (mirrors the VS Code
+		// extension's chatContent): a Plan -> Act auto-continue consumes it as
+		// the continuation instruction; otherwise it goes back into the
+		// composer. clearPromptForSend's restorer only fires while the pane
+		// still owns the unchanged draft.
+		const draftText = draftRef.current.text;
+		const restoreDraft = clearPromptForSend();
+		void (async () => {
+			const result = await toggleMode({
+				mode: nextMode,
+				draftPrompt: draftText.trim() ? draftText : undefined,
+			});
+			if (!result || (!result.consumed && draftText.trim())) {
+				restoreDraft(draftText);
+			}
+		})();
+	}, [clearPromptForSend, config.mode, draftRef, toggleMode]);
 	const handleProviderChange = useCallback(
 		(nextProvider: string) =>
 			setConfig((prev) => {

@@ -4023,6 +4023,10 @@ export function useChatSession(environmentId: string) {
 						: undefined,
 				provider: session.provider || prev.provider,
 				model: session.model || prev.model,
+				mode:
+					session.mode === "plan" || session.mode === "act"
+						? session.mode
+						: prev.mode,
 				workspaceRoot: session.workspaceRoot || prev.workspaceRoot,
 				cwd: session.workspaceRoot || session.cwd || prev.cwd,
 			}));
@@ -4177,6 +4181,12 @@ export function useChatSession(environmentId: string) {
 							: undefined),
 					provider: attached?.provider || session.provider || prev.provider,
 					model: attached?.model || session.model || prev.model,
+					mode:
+						attached?.mode === "plan" || attached?.mode === "act"
+							? attached.mode
+							: session.mode === "plan" || session.mode === "act"
+								? session.mode
+								: prev.mode,
 					workspaceRoot:
 						attached?.workspaceRoot ||
 						session.workspaceRoot ||
@@ -4419,6 +4429,45 @@ export function useChatSession(environmentId: string) {
 		],
 	);
 
+	// Toggles Plan/Act mode for the live session (or just the local config
+	// when no session is running), mirroring the VS Code extension's
+	// togglePlanActMode. Resolves to undefined when the sidecar rejected the
+	// switch so the caller can hand the composer draft back.
+	const toggleMode = useCallback(
+		async (options: {
+			mode: "act" | "plan";
+			draftPrompt?: string;
+		}): Promise<
+			{ consumed: boolean; mode: "act" | "plan" } | undefined
+		> => {
+			const activeSessionId = sessionId ?? activeSessionIdRef.current;
+			try {
+				const response = await postSession({
+					action: "toggle_mode",
+					...(activeSessionId ? { sessionId: activeSessionId } : {}),
+					...(options.draftPrompt ? { prompt: options.draftPrompt } : {}),
+					config: { ...config, environmentId, mode: options.mode },
+				});
+				const nextMode =
+					response?.mode === "plan" || response?.mode === "act"
+						? response.mode
+						: options.mode;
+				setConfig((prev) =>
+					prev.mode === nextMode ? prev : { ...prev, mode: nextMode },
+				);
+				return { consumed: response?.consumed === true, mode: nextMode };
+			} catch (error) {
+				toast({
+					variant: "destructive",
+					title: "Could not switch mode",
+					description: error instanceof Error ? error.message : String(error),
+				});
+				return undefined;
+			}
+		},
+		[config, environmentId, postSession, sessionId],
+	);
+
 	return {
 		sessionId,
 		status,
@@ -4447,6 +4496,7 @@ export function useChatSession(environmentId: string) {
 		start,
 		hydrateSession,
 		sendPrompt,
+		toggleMode,
 		steerPromptInQueue,
 		updatePromptInQueue,
 		removePromptInQueue,
