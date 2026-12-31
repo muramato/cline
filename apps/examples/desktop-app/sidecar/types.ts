@@ -51,7 +51,8 @@ export type ChatSessionCommandRequest = {
 				| "pending_prompts"
 				| "steer_prompt"
 				| "update_pending_prompt"
-				| "remove_pending_prompt";
+				| "remove_pending_prompt"
+				| "toggle_mode";
 	  }
 	| { action: "handoff"; operation: "prepare" | "discard" | "launch" }
 );

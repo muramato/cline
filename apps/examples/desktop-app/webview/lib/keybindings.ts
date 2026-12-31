@@ -14,6 +14,7 @@ export type KeybindingActionId =
 	| "command-bar"
 	| "open-settings"
 	| "toggle-terminal"
+	| "toggle-plan-act-mode"
 	| "quit";
 
 export type KeybindingEntry = {
@@ -62,6 +63,13 @@ export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] = [
 		supportsHold: false,
 	},
 	{
+		id: "toggle-plan-act-mode",
+		label: "Toggle Plan/Act mode",
+		description:
+			"Switch the chat between Plan (explore and plan) and Act (execute) modes.",
+		supportsHold: false,
+	},
+	{
 		id: "quit",
 		label: "Quit",
 		description:
@@ -90,6 +98,10 @@ export function defaultKeybindings(
 		"open-settings": { key: "Mod+," },
 		// Ctrl on every platform, as in VS Code: Cmd+` switches windows on macOS.
 		"toggle-terminal": { key: "Ctrl+`" },
+		// Mirrors the VS Code extension: Cmd+Shift+A on macOS, Ctrl+Shift+P elsewhere.
+		"toggle-plan-act-mode": mac
+			? { key: "Mod+Shift+A" }
+			: { key: "Ctrl+Shift+P" },
 		quit: mac ? { key: "Mod+Q", holdMs: DEFAULT_QUIT_HOLD_MS } : { key: "" },
 	};
 }

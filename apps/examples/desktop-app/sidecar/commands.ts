@@ -762,6 +762,11 @@ async function listSessionsFromSidecarManager(
 				status: session.status,
 				provider: session.config.provider ?? existing?.provider ?? "",
 				model: session.config.model ?? existing?.model ?? "",
+				// Live sessions carry their running Plan/Act mode so a hydrated
+				// pane shows the toggle state the session actually runs under.
+				...(session.config.mode === "plan" || session.config.mode === "act"
+					? { mode: session.config.mode }
+					: {}),
 				cwd: session.config.cwd ?? existing?.cwd ?? "",
 				workspaceRoot:
 					session.config.workspaceRoot ??

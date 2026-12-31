@@ -44,6 +44,12 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useWorkspace } from "@/contexts/workspace-context";
+import {
+	areShortcutsSuspended,
+	formatAccelerator,
+	matchesAccelerator,
+	useKeybindings,
+} from "@/lib/keybindings";
 import type { PromptInQueue } from "@/hooks/chat-session/types";
 import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { toast } from "@/hooks/use-toast";
@@ -464,6 +470,23 @@ function ChatInputBarImpl({
 			}),
 		[],
 	);
+	// Plan/Act mode toggle shortcut, mirroring the VS Code extension (whose
+	// toggle stays live even while the composer has focus).
+	const keybindings = useKeybindings();
+	const modeToggleAccelerator =
+		keybindings["toggle-plan-act-mode"]?.key ?? "";
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (areShortcutsSuspended()) return;
+			if (!modeToggleAccelerator) return;
+			if (!matchesAccelerator(event, modeToggleAccelerator)) return;
+			if (readOnly || executionTarget === "cloud") return;
+			event.preventDefault();
+			onModeToggle();
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [modeToggleAccelerator, onModeToggle, readOnly, executionTarget]);
 	const streamingTranscriptRangeRef = useRef<{
 		start: number;
 		end: number;
@@ -1669,38 +1692,52 @@ function ChatInputBarImpl({
 						ref={fileInputRef}
 						type="file"
 					/>
-					<div className="hidden shrink-0 items-center rounded-md bg-muted p-0.5">
-						<button
-							aria-pressed={mode === "plan"}
-							className={cn(
-								"rounded px-2 py-1 ",
-								mode === "plan"
-									? "bg-background text-foreground shadow-xs"
-									: "hover:text-foreground",
-							)}
-							onClick={() => {
-								if (mode !== "plan") onModeToggle();
-							}}
-							type="button"
+					{/* Plan/Act mode switch, styled after the VS Code extension's
+					    slider: Plan carries the amber accent, Act the cyan accent
+					    so the two modes are instantly distinguishable at a glance.
+					    The tooltip explains what each mode does. Cloud sessions are
+					    Act-only, so the switch is hidden there. */}
+					{executionTarget !== "cloud" && (
+						<div
+							className="flex shrink-0 items-center rounded-md bg-muted p-0.5"
+							data-testid="mode-switch"
 						>
-							Plan
-						</button>
-						<button
-							aria-pressed={mode === "act"}
-							className={cn(
-								"rounded px-2 py-1 ",
-								mode === "act"
-									? "bg-background text-foreground shadow-xs"
-									: "hover:text-foreground",
-							)}
-							onClick={() => {
-								if (mode !== "act") onModeToggle();
-							}}
-							type="button"
-						>
-							Act
-						</button>
-					</div>
+							{(["plan", "act"] as const).map((m) => {
+								const active = mode === m;
+								const label = m === "plan" ? "Plan" : "Act";
+								const modeDescription =
+									m === "plan"
+										? "In Plan mode, Cline will gather information to architect a plan"
+										: "In Act mode, Cline will complete the task immediately";
+								return (
+									<button
+										aria-checked={active}
+										aria-pressed={active}
+										className={cn(
+											"rounded px-2 py-1 text-xs transition-colors",
+											active
+												? m === "plan"
+													? "bg-amber-400 font-medium text-amber-950 shadow-xs"
+													: "bg-cyan-500 font-medium text-cyan-950 shadow-xs"
+												: "text-muted-foreground hover:text-foreground",
+										)}
+										key={m}
+										onClick={() => {
+											if (!active) onModeToggle();
+										}}
+										title={
+											modeToggleAccelerator
+												? `${modeDescription} — Toggle with ${formatAccelerator(modeToggleAccelerator)}`
+												: modeDescription
+										}
+										type="button"
+									>
+										{label}
+									</button>
+								);
+							})}
+						</div>
+					)}
 					<div className="min-w-0 group-data-[compact]/composer:shrink-0">
 						<ModelSelector
 							key={executionTarget}

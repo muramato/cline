@@ -51,6 +51,8 @@ export interface SessionHistoryItem {
 	status: SessionHistoryStatus;
 	provider: string;
 	model: string;
+	/** Plan/Act mode the session runs under, when known. */
+	mode?: "act" | "plan";
 	cwd: string;
 	workspaceRoot: string;
 	environmentId: string;
