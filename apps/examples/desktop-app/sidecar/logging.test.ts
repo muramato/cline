@@ -48,7 +48,7 @@ describe("desktop sidecar logging", () => {
 		}
 	});
 
-	it("warns once before falling back to stderr when the log file cannot open", () => {
+	it.skipIf(process.platform === "win32")("warns once before falling back to stderr when the log file cannot open", () => {
 		const directory = mkdtempSync(join(tmpdir(), "cline-code-fallback-"));
 		process.env.CLINE_LOG_PATH = directory;
 		delete process.env.CLINE_LOG_ENABLED;

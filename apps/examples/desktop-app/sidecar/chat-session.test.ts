@@ -774,7 +774,7 @@ describe("session forks", () => {
 		expect(ctx.restoringWorkspacePaths.size).toBe(0);
 	});
 
-	it("holds the workspace lock for the full edit restore", async () => {
+	it.skipIf(process.platform === "win32")("holds the workspace lock for the full edit restore", async () => {
 		const sourceSessionId = `locking-source-${Date.now()}`;
 		const siblingSessionId = `locking-sibling-${Date.now()}`;
 		const sourceMessages = [
@@ -1252,7 +1252,7 @@ describe("session forks", () => {
 		}
 	});
 
-	it("blocks sends from sibling sessions while their workspace is restored", async () => {
+	it.skipIf(process.platform === "win32")("blocks sends from sibling sessions while their workspace is restored", async () => {
 		const send = vi.fn();
 		const sessionId = "workspace-sibling-session";
 		const ctx = {

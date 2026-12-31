@@ -1043,7 +1043,7 @@ async function removeTaskWorktree(
 			"--git-common-dir",
 		]);
 		repoRoot = dirname(commonDir);
-		await git(["worktree", "remove", "--force", worktreePath]);
+		await execFileAsync("git", ["-C", repoRoot, "worktree", "remove", "--force", worktreePath], { encoding: "utf8" });
 		await execFileAsync("git", ["-C", repoRoot, "branch", "-D", branch], {
 			encoding: "utf8",
 		}).catch(() => undefined);

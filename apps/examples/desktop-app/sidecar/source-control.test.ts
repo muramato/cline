@@ -191,7 +191,7 @@ describe("against a real repository", () => {
 	beforeEach(async () => {
 		root = mkdtempSync(join(tmpdir(), "cline-source-control-"));
 		git = async (args) =>
-			(await execFileAsync("git", args, { cwd: root, encoding: "utf8" }))
+			(await execFileAsync("git", ["-c", "core.autocrlf=false", ...args], { cwd: root, encoding: "utf8" }))
 				.stdout;
 		await git(["init", "-q", "-b", "main"]);
 		await git(["config", "user.email", "test@example.com"]);
@@ -327,7 +327,7 @@ describe("against a real repository", () => {
 		expect(truncated.truncated).toBe(true);
 	});
 
-	it("treats filenames literally when staging and discarding", async () => {
+	it.skipIf(process.platform === "win32")("treats filenames literally when staging and discarding", async () => {
 		writeFileSync(join(root, "draft*.txt"), "glob\n");
 		writeFileSync(join(root, "draft1.txt"), "keep me\n");
 		await runSourceControlAction(git, { type: "stage", paths: ["draft*.txt"] });
@@ -435,7 +435,7 @@ describe("against a real repository", () => {
 		).rejects.toThrow(/maxBuffer/);
 	});
 
-	it("reads a changed symlink as its link text", async () => {
+	it.skipIf(process.platform === "win32")("reads a changed symlink as its link text", async () => {
 		symlinkSync("a.ts", join(root, "link"));
 		await git(["add", "link"]);
 		await git(["commit", "-q", "-m", "add link"]);

@@ -47,7 +47,7 @@ afterEach(() => {
 	delete process.env.CLINE_CODE_CLOUD_AGENTS;
 	delete process.env.CLINE_DATA_DIR;
 	resetDesktopFeatureFlagsForTesting();
-	rmSync(dataDir, { recursive: true, force: true });
+	try { rmSync(dataDir, { recursive: true, force: true }); } catch { /* Windows keeps sqlite session-store handles open; tolerate leftover temp dirs */ }
 });
 
 describe("desktop settings commands", () => {
