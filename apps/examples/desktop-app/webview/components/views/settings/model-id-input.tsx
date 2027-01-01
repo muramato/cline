@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/i18n";
 
 export function ModelIdInput({
 	models,
@@ -14,6 +15,7 @@ export function ModelIdInput({
 	disabled?: boolean;
 }) {
 	const [modelInput, setModelInput] = useState("");
+	const { t } = useLocale();
 
 	const addPendingModel = () => {
 		const value = modelInput.trim().replace(/,/g, "");
@@ -32,7 +34,7 @@ export function ModelIdInput({
 				>
 					<span className="font-mono">{model}</span>
 					<Button
-						aria-label={`Remove ${model}`}
+						aria-label={t("addProvider.removeModel", { model })}
 						className="text-foreground hover:text-foreground"
 						disabled={disabled}
 						onClick={() => onChange(models.filter((entry) => entry !== model))}
@@ -62,7 +64,9 @@ export function ModelIdInput({
 						onChange(models.slice(0, -1));
 					}
 				}}
-				placeholder={models.length === 0 ? "Type model ID and press Enter" : ""}
+				placeholder={
+					models.length === 0 ? t("addProvider.modelIdPlaceholder") : ""
+				}
 				type="text"
 				value={modelInput}
 			/>

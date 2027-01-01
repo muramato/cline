@@ -7,6 +7,11 @@ import {
 	APP_FONT_SIZE_STORAGE_KEY,
 	applyAppZoomAction,
 } from "@/lib/app-font-size";
+import {
+	APP_LOCALE_CHANGE_EVENT,
+	APP_LOCALE_STORAGE_KEY,
+	LocaleProvider,
+} from "@/lib/i18n";
 import { SettingsView } from "./settings-view";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -62,11 +67,13 @@ describe("SettingsView font size", () => {
 
 		await act(async () => {
 			root.render(
-				<SettingsView
-					onExportDiagnostics={vi.fn()}
-					onNavigateSection={vi.fn()}
-					section="General"
-				/>,
+				<LocaleProvider>
+					<SettingsView
+						onExportDiagnostics={vi.fn()}
+						onNavigateSection={vi.fn()}
+						section="General"
+					/>
+				</LocaleProvider>,
 			);
 		});
 
@@ -141,11 +148,13 @@ describe("SettingsView providers in the removed stage", () => {
 		});
 		await act(async () => {
 			root.render(
-				<SettingsView
-					onExportDiagnostics={vi.fn()}
-					onNavigateSection={vi.fn()}
-					section="Providers"
-				/>,
+				<LocaleProvider>
+					<SettingsView
+						onExportDiagnostics={vi.fn()}
+						onNavigateSection={vi.fn()}
+						section="Providers"
+					/>
+				</LocaleProvider>,
 			);
 		});
 		await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -157,5 +166,47 @@ describe("SettingsView providers in the removed stage", () => {
 				([command]) => command === "save_provider_settings",
 			),
 		).toBe(false);
+	});
+});
+
+describe("SettingsView language", () => {
+	it("renders the language picker and follows locale changes", async () => {
+		// The module-level provider catalog cache can carry providers over
+		// from earlier tests in this file; keep list_provider_models honest
+		// so the in-use-provider model load doesn't crash on a missing field.
+		invoke.mockImplementation(async (command: string) => {
+			if (command === "get_hub_status") {
+				return { url: "ws://127.0.0.1:1234", clients: [], events: [] };
+			}
+			if (command === "list_provider_models") {
+				return { models: [] };
+			}
+			return { telemetryOptOut: false, autoUpdateEnabled: true };
+		});
+
+		await act(async () => {
+			root.render(
+				<LocaleProvider>
+					<SettingsView
+						onExportDiagnostics={vi.fn()}
+						onNavigateSection={vi.fn()}
+						section="General"
+					/>
+				</LocaleProvider>,
+			);
+		});
+
+		expect(container.textContent).toContain("Language");
+		expect(container.querySelector('[aria-label="Language"]')).not.toBeNull();
+
+		await act(async () => {
+			window.localStorage.setItem(APP_LOCALE_STORAGE_KEY, "zh-CN");
+			window.dispatchEvent(
+				new CustomEvent(APP_LOCALE_CHANGE_EVENT, { detail: "zh-CN" }),
+			);
+		});
+
+		expect(container.textContent).toContain("语言");
+		expect(document.documentElement.lang).toBe("zh-CN");
 	});
 });

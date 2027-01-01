@@ -9,6 +9,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { useAccount } from "@/contexts/account-context";
 import { useFeatureFlags } from "@/hooks/use-feature-flags";
@@ -32,6 +39,7 @@ import {
 } from "@/lib/app-icon";
 import { isClineManagedProvider } from "@/lib/cline-provider-stage";
 import { desktopClient } from "@/lib/desktop-client";
+import { APP_LOCALES, isAppLocale, LOCALE_LABELS, useLocale } from "@/lib/i18n";
 import { readModelSelectionStorageFromWindow } from "@/lib/model-selection";
 import { resetOnboarding } from "@/lib/onboarding";
 import {
@@ -122,6 +130,7 @@ export function SettingsView({
 	onNavigateSection: (section: SettingsSection) => void;
 	onOpenSession?: (sessionId: string) => void | Promise<void>;
 }) {
+	const { t } = useLocale();
 	const activeNav = section;
 	const { refreshAccount } = useAccount();
 	const [marketplaceInitialFilter, setMarketplaceInitialFilter] =
@@ -565,10 +574,8 @@ export function SettingsView({
 		>
 			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
 				<DialogHeader>
-					<DialogTitle>Add Provider</DialogTitle>
-					<DialogDescription>
-						Add an OpenAI-compatible provider and choose its available models.
-					</DialogDescription>
+					<DialogTitle>{t("addProvider.title")}</DialogTitle>
+					<DialogDescription>{t("addProvider.description")}</DialogDescription>
 				</DialogHeader>
 				<AddProviderContent
 					existingProviderIds={providers.map((provider) => provider.id)}
@@ -706,6 +713,7 @@ const ACCENT_OPTIONS: { id: HubAccent; label: string; swatch: string }[] = [
 ];
 
 function GeneralSettingsContent() {
+	const { t, locale, setLocale } = useLocale();
 	const [theme, setTheme] = useState<HubTheme>(() => {
 		if (typeof window === "undefined") return "light";
 		return readStoredHubTheme() ?? readSystemHubTheme();
@@ -826,6 +834,12 @@ function GeneralSettingsContent() {
 		updateFontSizePreference(nextFontSize);
 	};
 
+	const updateLocale = (nextLocale: string) => {
+		if (isAppLocale(nextLocale)) {
+			setLocale(nextLocale);
+		}
+	};
+
 	const updateAppIcon = async (nextIcon: AppIconId) => {
 		const requestId = ++appIconRequestRef.current;
 		const previousIcon = appIcon;
@@ -853,8 +867,8 @@ function GeneralSettingsContent() {
 	return (
 		<PageFrame>
 			<PageHeader
-				description="Manage desktop preferences for this browser and CLI environment."
-				title="Settings"
+				description={t("settings.description")}
+				title={t("settings.title")}
 			/>
 			<section className="max-w-344">
 				<NotificationSettings />
@@ -870,6 +884,33 @@ function GeneralSettingsContent() {
 						checked={theme === "dark"}
 						onCheckedChange={updateTheme}
 					/>
+				</div>
+				<div className="flex py-4 items-center justify-between gap-5 border-b max-[720px]:flex-col max-[720px]:items-stretch">
+					<div className="flex flex-col gap-1">
+						<p className="text-base font-semibold text-foreground">
+							{t("settings.language")}
+						</p>
+						<p className="text-sm text-muted-foreground">
+							{t("settings.language.description")}
+						</p>
+					</div>
+					<div className="flex w-48 shrink-0 items-center max-[720px]:w-full">
+						<Select onValueChange={updateLocale} value={locale}>
+							<SelectTrigger
+								aria-label={t("settings.language")}
+								className="w-full"
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{APP_LOCALES.map((option) => (
+									<SelectItem key={option} value={option}>
+										{LOCALE_LABELS[option]}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
 				</div>
 				<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
 					<div className="flex flex-col gap-1">
