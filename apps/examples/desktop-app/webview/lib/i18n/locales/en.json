@@ -1,0 +1,8 @@
+{
+	"settings.title": "Settings",
+	"settings.description": "Manage desktop preferences for this browser and CLI environment.",
+	"settings.language": "Language",
+	"settings.language.description": "Choose the display language of the Cline interface.",
+	"settings.language.english": "English",
+	"settings.language.simplifiedChinese": "Simplified Chinese"
+}

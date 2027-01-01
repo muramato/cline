@@ -1,0 +1,8 @@
+{
+	"settings.title": "设置",
+	"settings.description": "管理此浏览器和 CLI 环境的桌面偏好设置。",
+	"settings.language": "语言",
+	"settings.language.description": "选择 Cline 界面的显示语言。",
+	"settings.language.english": "English",
+	"settings.language.simplifiedChinese": "简体中文"
+}
