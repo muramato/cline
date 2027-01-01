@@ -4,5 +4,17 @@
 	"settings.language": "Language",
 	"settings.language.description": "Choose the display language of the Cline interface.",
 	"settings.language.english": "English",
-	"settings.language.simplifiedChinese": "Simplified Chinese"
+	"settings.language.simplifiedChinese": "Simplified Chinese",
+	"features.title": "Features",
+	"features.web_search": "Web Search",
+	"features.web_search.description": "Let Cline search the web for current information.",
+	"features.compaction": "Auto Compact",
+	"features.compaction.description": "Summarize the conversation when it nears the context window limit.",
+	"features.compaction.strategy": "Compact strategy",
+	"features.compaction.strategy.basic": "Basic",
+	"features.compaction.strategy.agentic": "Agentic",
+	"features.auto_approve": "Auto Approve",
+	"features.auto_approve.description": "Approve tool actions automatically without asking each time.",
+	"features.default_mode": "New sessions default to",
+	"features.update_failed": "Failed to update feature settings"
 }

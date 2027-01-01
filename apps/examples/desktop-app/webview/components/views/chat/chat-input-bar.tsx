@@ -44,12 +44,6 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useWorkspace } from "@/contexts/workspace-context";
-import {
-	areShortcutsSuspended,
-	formatAccelerator,
-	matchesAccelerator,
-	useKeybindings,
-} from "@/lib/keybindings";
 import type { PromptInQueue } from "@/hooks/chat-session/types";
 import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { toast } from "@/hooks/use-toast";
@@ -73,6 +67,12 @@ import {
 	isSupportedImageAttachment,
 } from "@/lib/image-attachments";
 import {
+	areShortcutsSuspended,
+	formatAccelerator,
+	matchesAccelerator,
+	useKeybindings,
+} from "@/lib/keybindings";
+import {
 	MODEL_SELECTION_CHANGED_EVENT,
 	type ModelSelectionChangedDetail,
 	readModelSelectionStorageFromWindow,
@@ -94,6 +94,7 @@ import type { ProviderModel } from "@/lib/provider-schema";
 import { startStreamingTranscription } from "@/lib/streaming-transcription";
 import { cn } from "@/lib/utils";
 import { LOCAL_WORKSPACE_ENVIRONMENT_ID } from "@/lib/workspace-paths";
+import { FeaturesPopover } from "./features-popover";
 import { LocalModelIndicator } from "./local-model-indicator";
 import { TokenUsageRing } from "./token-usage-ring";
 import { WorkspaceSelector as WorkspaceSelectorImpl } from "./workspace-selector";
@@ -473,8 +474,7 @@ function ChatInputBarImpl({
 	// Plan/Act mode toggle shortcut, mirroring the VS Code extension (whose
 	// toggle stays live even while the composer has focus).
 	const keybindings = useKeybindings();
-	const modeToggleAccelerator =
-		keybindings["toggle-plan-act-mode"]?.key ?? "";
+	const modeToggleAccelerator = keybindings["toggle-plan-act-mode"]?.key ?? "";
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (areShortcutsSuspended()) return;
@@ -1692,52 +1692,10 @@ function ChatInputBarImpl({
 						ref={fileInputRef}
 						type="file"
 					/>
-					{/* Plan/Act mode switch, styled after the VS Code extension's
-					    slider: Plan carries the amber accent, Act the cyan accent
-					    so the two modes are instantly distinguishable at a glance.
-					    The tooltip explains what each mode does. Cloud sessions are
-					    Act-only, so the switch is hidden there. */}
-					{executionTarget !== "cloud" && (
-						<div
-							className="flex shrink-0 items-center rounded-md bg-muted p-0.5"
-							data-testid="mode-switch"
-						>
-							{(["plan", "act"] as const).map((m) => {
-								const active = mode === m;
-								const label = m === "plan" ? "Plan" : "Act";
-								const modeDescription =
-									m === "plan"
-										? "In Plan mode, Cline will gather information to architect a plan"
-										: "In Act mode, Cline will complete the task immediately";
-								return (
-									<button
-										aria-checked={active}
-										aria-pressed={active}
-										className={cn(
-											"rounded px-2 py-1 text-xs transition-colors",
-											active
-												? m === "plan"
-													? "bg-amber-400 font-medium text-amber-950 shadow-xs"
-													: "bg-cyan-500 font-medium text-cyan-950 shadow-xs"
-												: "text-muted-foreground hover:text-foreground",
-										)}
-										key={m}
-										onClick={() => {
-											if (!active) onModeToggle();
-										}}
-										title={
-											modeToggleAccelerator
-												? `${modeDescription} — Toggle with ${formatAccelerator(modeToggleAccelerator)}`
-												: modeDescription
-										}
-										type="button"
-									>
-										{label}
-									</button>
-								);
-							})}
-						</div>
-					)}
+					{/* Feature settings popover (compaction, web search, auto
+					    approve, new-session default mode), beside the model
+					    selector. Cloud sessions are managed remotely. */}
+					{executionTarget !== "cloud" && <FeaturesPopover />}
 					<div className="min-w-0 group-data-[compact]/composer:shrink-0">
 						<ModelSelector
 							key={executionTarget}
@@ -1758,6 +1716,17 @@ function ChatInputBarImpl({
 							provider={provider}
 						/>
 					</div>
+					{/* The chip controls this computer's runtime, which SSH sessions don't use. */}
+					{executionTarget !== "cloud" &&
+					environmentId === LOCAL_WORKSPACE_ENVIRONMENT_ID &&
+					isLocalRuntime(localRuntime) ? (
+						<LocalModelIndicator
+							isBusy={isBusy}
+							model={model}
+							onOpenLocalModels={onOpenLocalModels}
+							runtime={localRuntime}
+						/>
+					) : null}
 					<Select
 						disabled={cloudSettingsLocked || modelSupportsReasoning !== true}
 						onValueChange={handleEffortChange}
@@ -1788,17 +1757,51 @@ function ChatInputBarImpl({
 							))}
 						</SelectContent>
 					</Select>
-					{/* The chip controls this computer's runtime, which SSH sessions don't use. */}
-					{executionTarget !== "cloud" &&
-					environmentId === LOCAL_WORKSPACE_ENVIRONMENT_ID &&
-					isLocalRuntime(localRuntime) ? (
-						<LocalModelIndicator
-							isBusy={isBusy}
-							model={model}
-							onOpenLocalModels={onOpenLocalModels}
-							runtime={localRuntime}
-						/>
-					) : null}
+					{/* Plan/Act mode switch, styled after the VS Code extension's
+					    slider: Plan carries the amber accent, Act the cyan accent
+					    so the two modes are instantly distinguishable at a glance.
+					    The tooltip explains what each mode does. Cloud sessions are
+					    Act-only, so the switch is hidden there. */}
+					{executionTarget !== "cloud" && (
+						<div
+							className="flex shrink-0 items-center rounded-md bg-muted p-0.5"
+							data-testid="mode-switch"
+						>
+							{(["plan", "act"] as const).map((m) => {
+								const active = mode === m;
+								const label = m === "plan" ? "Plan" : "Act";
+								const modeDescription =
+									m === "plan"
+										? "In Plan mode, Cline will gather information to architect a plan"
+										: "In Act mode, Cline will complete the task immediately";
+								return (
+									<button
+										aria-pressed={active}
+										className={cn(
+											"rounded px-2 py-1 text-xs transition-colors",
+											active
+												? m === "plan"
+													? "bg-amber-400 font-medium text-amber-950 shadow-xs"
+													: "bg-cyan-500 font-medium text-cyan-950 shadow-xs"
+												: "text-muted-foreground hover:text-foreground",
+										)}
+										key={m}
+										onClick={() => {
+											if (!active) onModeToggle();
+										}}
+										title={
+											modeToggleAccelerator
+												? `${modeDescription} — Toggle with ${formatAccelerator(modeToggleAccelerator)}`
+												: modeDescription
+										}
+										type="button"
+									>
+										{label}
+									</button>
+								);
+							})}
+						</div>
+					)}
 				</AgentComposerSettingsGroup>
 
 				{/* Reserve room for the model and thinking controls so a long

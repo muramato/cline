@@ -113,6 +113,21 @@ vi.mock("@/lib/streaming-transcription", () => ({
 }));
 
 vi.mock("@/hooks/use-toast", () => ({ toast: toastMock }));
+
+// FeaturesPopover (rendered inside the composer) consumes useLocale, but the
+// test tree renders ChatInputBar without a LocaleProvider. Serve a static
+// English context so the popover renders without throwing.
+vi.mock("@/lib/i18n", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/lib/i18n")>();
+	return {
+		...actual,
+		useLocale: () => ({
+			locale: "en" as const,
+			setLocale: () => {},
+			t: (key: string) => key,
+		}),
+	};
+});
 const stageFlags = vi.hoisted(() => ({
 	stage: undefined as { stage: "removed" } | undefined,
 }));

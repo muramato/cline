@@ -51,8 +51,12 @@ import {
 	ProviderSettingsManager,
 	persistClineAccountTelemetryIdentity,
 	RemoteEnvironmentService,
+	readCompactionModeGlobally,
+	readCompactionStrategyGlobally,
 	readGlobalSettings,
+	readPlanActModeGlobally,
 	readSessionCheckpointHistory,
+	readToolAutoApproveGlobally,
 	resolveClineAccountTelemetryIdentity,
 	resolveSessionBackend,
 	resolveAgentConfigSearchPaths as resolveSharedAgentConfigSearchPaths,
@@ -63,7 +67,11 @@ import {
 	SqliteSessionStore,
 	saveVoiceInputSettings,
 	setAutoUpdateEnabledGlobally,
+	setCompactionModeGlobally,
+	setModelToolEnabledGlobally,
+	setPlanActModeGlobally,
 	setTelemetryOptOutGlobally,
+	setToolAutoApproveGlobally,
 	transcribeConfiguredVoiceInput,
 	upgradeManagedHub,
 } from "@cline/core";
@@ -1048,7 +1056,11 @@ async function removeTaskWorktree(
 			"--git-common-dir",
 		]);
 		repoRoot = dirname(commonDir);
-		await execFileAsync("git", ["-C", repoRoot, "worktree", "remove", "--force", worktreePath], { encoding: "utf8" });
+		await execFileAsync(
+			"git",
+			["-C", repoRoot, "worktree", "remove", "--force", worktreePath],
+			{ encoding: "utf8" },
+		);
 		await execFileAsync("git", ["-C", repoRoot, "branch", "-D", branch], {
 			encoding: "utf8",
 		}).catch(() => undefined);
@@ -3403,6 +3415,52 @@ export async function handleCommand(
 		}
 		setAutoUpdateEnabledGlobally(args.auto_update_enabled);
 		return readGlobalSettings();
+	}
+	// ── Feature settings (composer feature popover) ───────────────────
+	// Backed by the shared global settings store (~/.cline/data), so these
+	// toggles stay in sync with the CLI's settings UI.
+	if (command === "get_feature_settings") {
+		const compactionMode = readCompactionModeGlobally();
+		return {
+			compactionEnabled: compactionMode !== "off",
+			compactionStrategy:
+				compactionMode === "basic" || compactionMode === "agentic"
+					? compactionMode
+					: readCompactionStrategyGlobally(),
+			webSearchEnabled: isModelToolEnabledGlobally("web_search"),
+			toolAutoApprove: readToolAutoApproveGlobally() ?? false,
+			planActMode: readPlanActModeGlobally() ?? "act",
+		};
+	}
+	if (command === "set_compaction_mode") {
+		const mode = args?.mode;
+		if (mode !== "off" && mode !== "basic" && mode !== "agentic") {
+			throw new Error("mode must be one of: off, basic, agentic");
+		}
+		setCompactionModeGlobally(mode);
+		return { compactionMode: mode };
+	}
+	if (command === "set_web_search_enabled") {
+		if (typeof args?.enabled !== "boolean") {
+			throw new Error("enabled must be a boolean");
+		}
+		setModelToolEnabledGlobally("web_search", args.enabled);
+		return { webSearchEnabled: args.enabled };
+	}
+	if (command === "set_tool_auto_approve") {
+		if (typeof args?.enabled !== "boolean") {
+			throw new Error("enabled must be a boolean");
+		}
+		setToolAutoApproveGlobally(args.enabled);
+		return { toolAutoApprove: args.enabled };
+	}
+	if (command === "set_plan_act_mode") {
+		const mode = args?.mode;
+		if (mode !== "plan" && mode !== "act") {
+			throw new Error("mode must be one of: plan, act");
+		}
+		setPlanActModeGlobally(mode);
+		return { planActMode: mode };
 	}
 	if (command === "get_keybindings") {
 		return readKeybindings();

@@ -17,7 +17,10 @@ import {
 	ProviderSettingsManager,
 	projectSessionCompactionState,
 	RuntimeOAuthTokenManager,
+	readCompactionModeGlobally,
+	readCompactionStrategyGlobally,
 	readGlobalSettings,
+	readPlanActModeGlobally,
 	readSessionCheckpointHistory,
 	resolveProviderApiKeyFromSettings,
 	type SessionCompactionState,
@@ -38,8 +41,8 @@ import {
 	type ConsecutiveMistakeLimitContext,
 	type ConsecutiveMistakeLimitDecision,
 	createModeSwitchNoticeTracker,
-	formatUserCommandBlock,
 	formatModeSwitchNotice,
+	formatUserCommandBlock,
 	type ModeSwitchNoticeTracker,
 	type SessionPluginIssue,
 } from "@cline/shared";
@@ -706,9 +709,11 @@ function buildCoreSessionConfig(
 		missionLogIntervalMs:
 			config.missionTimeIntervalMs ?? config.missionLogIntervalMs,
 		checkpoint: { enabled: true },
-		// Core auto-compaction is opt-in; without this the 90% trigger never
-		// runs and long desktop sessions overflow the context window.
-		compaction: { enabled: true },
+		// Core auto-compaction is opt-in per session config; without this the
+		// 90% trigger never runs and long desktop sessions overflow the
+		// context window. Honor the global feature settings (composer feature
+		// popover) so "off"/strategy choices here actually take effect.
+		compaction: resolveDesktopCompactionConfig(),
 		sessions: config.sessions,
 		extensionContext: createDesktopExtensionContext(telemetryUser),
 		...mistakeRecovery,
@@ -719,11 +724,32 @@ function buildCoreSessionConfig(
 export function resolveDesktopSessionMode(
 	config: JsonRecord,
 ): "act" | "plan" | "yolo" {
-	return config.mode === "plan"
-		? "plan"
-		: config.mode === "yolo"
-			? "yolo"
-			: "act";
+	if (config.mode === "plan") {
+		return "plan";
+	}
+	if (config.mode === "yolo") {
+		return "yolo";
+	}
+	// No explicit session mode: fall back to the user's global default
+	// (feature popover → "new sessions default to"), then to act.
+	return readPlanActModeGlobally() === "plan" ? "plan" : "act";
+}
+
+/**
+ * Maps the global compaction feature settings onto the per-session compaction
+ * config. "off" disables compaction while keeping the previously chosen
+ * strategy persisted (mirrors setCompactionModeGlobally semantics).
+ */
+export function resolveDesktopCompactionConfig(): {
+	enabled: boolean;
+	strategy: "basic" | "agentic";
+} {
+	const mode = readCompactionModeGlobally();
+	const strategy =
+		mode === "basic" || mode === "agentic"
+			? mode
+			: readCompactionStrategyGlobally();
+	return { enabled: mode !== "off", strategy };
 }
 
 /** Mirrors the VS Code extension's act-mode continuation prompt (sdk-user-message-mapping.ts). */
@@ -1299,7 +1325,9 @@ async function handleAttach(
 		status: session.status,
 		provider: session.provider,
 		model: session.model,
-		mode: existing ? readUiMode(existing.config) : readUiMode(baseAttachedConfig),
+		mode: existing
+			? readUiMode(existing.config)
+			: readUiMode(baseAttachedConfig),
 		cwd: session.cwd,
 		workspaceRoot: session.workspaceRoot,
 		prompt: session.prompt,
