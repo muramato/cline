@@ -114,17 +114,19 @@ vi.mock("@/lib/streaming-transcription", () => ({
 
 vi.mock("@/hooks/use-toast", () => ({ toast: toastMock }));
 
-// FeaturesPopover (rendered inside the composer) consumes useLocale, but the
-// test tree renders ChatInputBar without a LocaleProvider. Serve a static
-// English context so the popover renders without throwing.
+// ChatInputBar, FeaturesPopover, and ModelSelector consume useLocale, but the
+// test tree renders without a LocaleProvider. Serve the real English
+// dictionary so rendered strings stay assertable.
 vi.mock("@/lib/i18n", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@/lib/i18n")>();
+	const { translate } = await import("@/lib/i18n/messages");
+	const t = translate.bind(null, "en" as const);
 	return {
 		...actual,
 		useLocale: () => ({
 			locale: "en" as const,
 			setLocale: () => {},
-			t: (key: string) => key,
+			t,
 		}),
 	};
 });
@@ -949,7 +951,10 @@ describe("ChatInputBar", () => {
 			}),
 		).toEqual([
 			{ name: "release", description: "Ship it" },
-			{ name: "publish-ui-skill", description: "Skill command" },
+			{
+				name: "publish-ui-skill",
+				descriptionKey: "composer.slash.skillCommand",
+			},
 		]);
 	});
 
@@ -962,7 +967,7 @@ describe("ChatInputBar", () => {
 		expect(withCloudHandoffSlashCommand(commands, true)).toEqual([
 			{
 				name: "cloud",
-				description: "Continue this local session in Cline Cloud",
+				descriptionKey: "composer.slash.cloud.description",
 			},
 			{ name: "fork", description: "Fork" },
 		]);
@@ -982,7 +987,7 @@ describe("ChatInputBar", () => {
 			),
 		).toEqual([
 			{ name: "goal", description: "Set or clear a goal" },
-			{ name: "goal-status", description: "Plugin command" },
+			{ name: "goal-status", descriptionKey: "composer.slash.pluginCommand" },
 		]);
 	});
 

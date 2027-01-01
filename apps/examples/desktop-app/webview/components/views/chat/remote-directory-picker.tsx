@@ -19,6 +19,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { desktopClient } from "@/lib/desktop-client";
+import { useLocale } from "@/lib/i18n";
 
 type WorkspaceDirectoryListResult = {
 	environmentId: string;
@@ -47,6 +48,8 @@ export function RemoteDirectoryPicker({
 	onCancel: () => void;
 	onSelect: (path: string) => void;
 }) {
+	const { t } = useLocale();
+
 	const normalizedHome = normalizeRemotePath(homeDir) || "/";
 	const [currentPath, setCurrentPath] = useState(normalizedHome);
 	const [requestedPath, setRequestedPath] = useState(normalizedHome);
@@ -127,16 +130,15 @@ export function RemoteDirectoryPicker({
 		<Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onCancel()}>
 			<DialogContent className="gap-4 sm:max-w-xl">
 				<DialogHeader>
-					<DialogTitle>Choose remote workspace</DialogTitle>
+					<DialogTitle>{t("chat.remotePicker.title")}</DialogTitle>
 					<DialogDescription>
-						Browse directories on the connected SSH host. No local folders are
-						shown here.
+						{t("chat.remotePicker.description")}
 					</DialogDescription>
 				</DialogHeader>
 
 				<div className="flex min-w-0 items-center gap-2">
 					<Button
-						aria-label="Remote home directory"
+						aria-label={t("chat.remotePicker.home")}
 						disabled={loading || currentPath === normalizedHome}
 						onClick={() => setRequestedPath(normalizedHome)}
 						size="icon"
@@ -145,7 +147,7 @@ export function RemoteDirectoryPicker({
 						<Home />
 					</Button>
 					<Button
-						aria-label="Parent remote directory"
+						aria-label={t("chat.remotePicker.parent")}
 						disabled={loading || !canGoUp}
 						onClick={() => parentPath && setRequestedPath(parentPath)}
 						size="icon"
@@ -160,7 +162,7 @@ export function RemoteDirectoryPicker({
 						{currentPath}
 					</p>
 					<Button
-						aria-label="Refresh remote directories"
+						aria-label={t("chat.remotePicker.refresh")}
 						disabled={loading}
 						onClick={() => setReloadVersion((version) => version + 1)}
 						size="icon"
@@ -174,7 +176,7 @@ export function RemoteDirectoryPicker({
 					{loading ? (
 						<div className="flex h-52 items-center justify-center gap-2 text-sm text-muted-foreground">
 							<Loader2 className="size-4 animate-spin" />
-							Loading remote directories…
+							{t("chat.remotePicker.loading")}
 						</div>
 					) : error ? (
 						<div className="flex h-52 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-destructive">
@@ -183,7 +185,7 @@ export function RemoteDirectoryPicker({
 						</div>
 					) : directories.length === 0 ? (
 						<div className="flex h-52 items-center justify-center text-sm text-muted-foreground">
-							No subdirectories
+							{t("chat.remotePicker.noSubdirectories")}
 						</div>
 					) : (
 						<div className="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
@@ -207,20 +209,19 @@ export function RemoteDirectoryPicker({
 				</div>
 				{truncated && !loading && !error ? (
 					<p className="text-xs text-muted-foreground">
-						Only the first directories are shown. Open a folder to continue
-						browsing.
+						{t("chat.remotePicker.truncatedNote")}
 					</p>
 				) : null}
 
 				<DialogFooter>
 					<Button onClick={onCancel} variant="outline">
-						Cancel
+						{t("chat.remotePicker.cancel")}
 					</Button>
 					<Button
 						disabled={loading || Boolean(error)}
 						onClick={() => onSelect(currentPath)}
 					>
-						Use this folder
+						{t("chat.remotePicker.useThisFolder")}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

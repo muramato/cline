@@ -62,6 +62,7 @@ import {
 	buildModelPickerData,
 	type ModelPickerData,
 } from "@/lib/featured-models";
+import { type MessageKey, useLocale } from "@/lib/i18n";
 import {
 	imageAttachmentMediaType,
 	isSupportedImageAttachment,
@@ -117,6 +118,7 @@ type ActiveSlash = {
 type SlashCommand = {
 	name: string;
 	description?: string;
+	descriptionKey?: MessageKey;
 };
 
 type UserInstructionCommand = {
@@ -133,17 +135,17 @@ type UserInstructionConfigResponse = {
 const BUILTIN_SLASH_COMMANDS: SlashCommand[] = [
 	{
 		name: "compact",
-		description: "Summarize the conversation to free up context",
+		descriptionKey: "composer.slash.compact.description",
 	},
 	{
 		name: "fork",
-		description: "Create a copy of the current session into a new session",
+		descriptionKey: "composer.slash.fork.description",
 	},
-	{ name: "team", description: "Start the task with an agent team" },
+	{ name: "team", descriptionKey: "composer.slash.team.description" },
 ];
 const CLOUD_HANDOFF_SLASH_COMMAND: SlashCommand = {
 	name: "cloud",
-	description: "Continue this local session in Cline Cloud",
+	descriptionKey: "composer.slash.cloud.description",
 };
 
 export function withCloudHandoffSlashCommand(
@@ -171,19 +173,25 @@ export function buildUserInstructionSlashCommands(
 	for (const command of pluginCommands) {
 		if (!command.name || seen.has(command.name)) continue;
 		seen.add(command.name);
+		const description = command.description?.trim();
 		result.push({
 			name: command.name,
-			description: command.description?.trim() || "Plugin command",
+			description: description || undefined,
+			descriptionKey: description ? undefined : "composer.slash.pluginCommand",
 		});
 	}
 	for (const command of commands) {
 		if (!command.name || seen.has(command.name)) continue;
 		seen.add(command.name);
+		const description = command.description?.trim();
 		result.push({
 			name: command.name,
-			description:
-				command.description?.trim() ||
-				`${command.kind === "skill" ? "Skill" : "Workflow"} command`,
+			description: description || undefined,
+			descriptionKey: description
+				? undefined
+				: command.kind === "skill"
+					? "composer.slash.skillCommand"
+					: "composer.slash.workflowCommand",
 		});
 	}
 	return result;
@@ -209,22 +217,22 @@ const FALLBACK_PROVIDER_REASONING_MODELS: Record<string, string[]> = {
 
 type ReasoningEffort = NonNullable<ChatSessionConfig["reasoningEffort"]>;
 type ReasoningEffortOption = {
-	label: string;
+	labelKey: MessageKey;
 	value: "none" | ReasoningEffort;
 };
 
 const DEFAULT_REASONING_EFFORT: ReasoningEffortOption = {
-	label: "Low",
+	labelKey: "composer.thinking.low",
 	value: "low",
 };
 
 const EFFORT_LEVELS: ReasoningEffortOption[] = [
-	{ label: "None", value: "none" },
+	{ labelKey: "composer.thinking.none", value: "none" },
 	DEFAULT_REASONING_EFFORT,
-	{ label: "Medium", value: "medium" },
-	{ label: "High", value: "high" },
-	{ label: "Extra", value: "xhigh" },
-	{ label: "Max", value: "max" },
+	{ labelKey: "composer.thinking.medium", value: "medium" },
+	{ labelKey: "composer.thinking.high", value: "high" },
+	{ labelKey: "composer.thinking.extra", value: "xhigh" },
+	{ labelKey: "composer.thinking.max", value: "max" },
 ];
 const PROMPT_INPUT_COLLAPSED_ROWS = 1;
 const PROMPT_INPUT_EXPANDED_ROWS = 2;
@@ -432,6 +440,8 @@ function ChatInputBarImpl({
 	onOpenLocalModels,
 	summary,
 }: ChatInputBarProps) {
+	const { t } = useLocale();
+
 	// The composer compacts by its own width rather than the window's: beside
 	// the workspace panel it can be narrow in a wide window, and a container
 	// query would turn the settings row into the containing block for the
@@ -576,14 +586,13 @@ function ChatInputBarImpl({
 	);
 	const reportUnsupportedImages = useCallback(() => {
 		toast({
-			title: "This model doesn’t support image input",
+			title: t("composer.toast.imagesUnsupported.title"),
 			description:
-				"Choose a model that supports images or remove the images before sending." +
-				(executionTarget === "cloud"
-					? ""
-					: " Other files can still be attached."),
+				executionTarget === "cloud"
+					? t("composer.toast.imagesUnsupported.descriptionCloud")
+					: t("composer.toast.imagesUnsupported.descriptionLocal"),
 		});
-	}, [executionTarget]);
+	}, [executionTarget, t]);
 	const handleAttachFiles = useCallback(
 		(files: File[]) => {
 			const supportedFiles =
@@ -592,9 +601,10 @@ function ChatInputBarImpl({
 					: files;
 			if (supportedFiles.length !== files.length) {
 				toast({
-					title: "Unsupported cloud attachment",
-					description:
-						"Choose PNG, JPEG, GIF, or WebP images, or switch to Local to attach other files.",
+					title: t("composer.toast.unsupportedCloudAttachment.title"),
+					description: t(
+						"composer.toast.unsupportedCloudAttachment.description",
+					),
 				});
 			}
 			const allowed = imagesUnsupported
@@ -608,6 +618,7 @@ function ChatInputBarImpl({
 			imagesUnsupported,
 			onAttachFiles,
 			reportUnsupportedImages,
+			t,
 		],
 	);
 	const unsupportedDraftImageCount = imagesUnsupported
@@ -633,7 +644,7 @@ function ChatInputBarImpl({
 		} catch (error) {
 			toast({
 				variant: "destructive",
-				title: "Could not steer queued message",
+				title: t("composer.toast.steerFailed"),
 				description: error instanceof Error ? error.message : String(error),
 			});
 		} finally {
@@ -650,9 +661,8 @@ function ChatInputBarImpl({
 		const prompt = promptInput.trim();
 		if (!prompt) {
 			toast({
-				title: "Add a message to go with your attachments",
-				description:
-					"Describe what you want Cline to do with the attached files before sending.",
+				title: t("composer.toast.attachmentsNeedMessage.title"),
+				description: t("composer.toast.attachmentsNeedMessage.description"),
 			});
 			return;
 		}
@@ -668,6 +678,7 @@ function ChatInputBarImpl({
 		speechInputActive,
 		unsupportedDraftImageCount,
 		reportUnsupportedImages,
+		t,
 	]);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const [transcriptionTarget, setTranscriptionTarget] =
@@ -769,8 +780,8 @@ function ChatInputBarImpl({
 	]);
 	const [pluginLoading, setPluginLoading] = useState(false);
 	const [instructionLoading, setInstructionLoading] = useState(false);
-	const [pluginError, setPluginError] = useState<string>();
-	const [instructionError, setInstructionError] = useState<string>();
+	const [pluginError, setPluginError] = useState<MessageKey>();
+	const [instructionError, setInstructionError] = useState<MessageKey>();
 	const slashLoading = pluginLoading || instructionLoading;
 	const slashError = pluginError ?? instructionError;
 	const visibleSlashCommands = useMemo(
@@ -894,30 +905,33 @@ function ChatInputBarImpl({
 		});
 	}, [handleStreamingTranscriptionChange]);
 
-	const handleSpeechInputError = useCallback((error: unknown) => {
-		// Keep recording and provider failures in chat so the user can see
-		// the actual error and retry with their configured voice model.
-		const isMicrophoneError =
-			error instanceof DOMException || error instanceof Event;
-		const message =
-			error instanceof Error
-				? error.message
-				: "Check microphone permission and audio provider settings.";
-		writeDesktopDebugLog({
-			scope: "voice-input",
-			level: "error",
-			message: "Speech input failed in the webview",
-			timestamp: new Date().toISOString(),
-			metadata: { failure: message },
-		});
-		toast({
-			variant: "destructive",
-			title: "Speech input failed",
-			description: isMicrophoneError
-				? "Check the microphone permission for Cline and try again."
-				: message,
-		});
-	}, []);
+	const handleSpeechInputError = useCallback(
+		(error: unknown) => {
+			// Keep recording and provider failures in chat so the user can see
+			// the actual error and retry with their configured voice model.
+			const isMicrophoneError =
+				error instanceof DOMException || error instanceof Event;
+			const message =
+				error instanceof Error
+					? error.message
+					: t("composer.speech.checkSettings");
+			writeDesktopDebugLog({
+				scope: "voice-input",
+				level: "error",
+				message: "Speech input failed in the webview",
+				timestamp: new Date().toISOString(),
+				metadata: { failure: message },
+			});
+			toast({
+				variant: "destructive",
+				title: t("composer.speech.failed"),
+				description: isMicrophoneError
+					? t("composer.speech.micPermission")
+					: message,
+			});
+		},
+		[t],
+	);
 
 	const effortIndex = useMemo(
 		() => resolveEffortIndex(thinking, reasoningEffort),
@@ -935,10 +949,12 @@ function ChatInputBarImpl({
 		thinking !== undefined || reasoningEffort !== undefined;
 	const effortLabel =
 		!hasExplicitReasoningSelection && modelSupportsReasoning === null
-			? "Reasoning"
+			? t("composer.thinking.reasoning")
 			: !hasExplicitReasoningSelection && modelSupportsReasoning === false
-				? "None"
-				: (EFFORT_LEVELS[effortIndex]?.label ?? "Reasoning");
+				? t("composer.thinking.none")
+				: EFFORT_LEVELS[effortIndex]
+					? t(EFFORT_LEVELS[effortIndex].labelKey)
+					: t("composer.thinking.reasoning");
 	const promptInputRows =
 		variant === "welcome" || promptInputFocused
 			? PROMPT_INPUT_EXPANDED_ROWS
@@ -1188,7 +1204,8 @@ function ChatInputBarImpl({
 				setInstructionError(undefined);
 			})
 			.catch(() => {
-				if (!cancelled) setInstructionError("Instruction commands unavailable");
+				if (!cancelled)
+					setInstructionError("composer.errors.instructionCommands");
 			})
 			.finally(() => {
 				if (!cancelled) setInstructionLoading(false);
@@ -1210,12 +1227,12 @@ function ChatInputBarImpl({
 				});
 				setPluginError(
 					catalog.status === "error"
-						? "Plugin commands unavailable"
+						? "composer.errors.pluginCommands"
 						: undefined,
 				);
 			})
 			.catch(() => {
-				if (!cancelled) setPluginError("Plugin commands unavailable");
+				if (!cancelled) setPluginError("composer.errors.pluginCommands");
 			})
 			.finally(() => {
 				if (!cancelled) setPluginLoading(false);
@@ -1304,8 +1321,10 @@ function ChatInputBarImpl({
 							{filteredSlashCommands.length === 0 ? (
 								<div className="px-3 py-2 text-sm text-muted-foreground">
 									{slashLoading
-										? "Loading commands..."
-										: (slashError ?? "No matching commands")}
+										? t("composer.slash.loadingCommands")
+										: slashError
+											? t(slashError)
+											: t("composer.slash.noMatches")}
 								</div>
 							) : (
 								<>
@@ -1325,16 +1344,17 @@ function ChatInputBarImpl({
 											type="button"
 										>
 											<span className="font-medium">/{cmd.name}</span>
-											{cmd.description && (
+											{(cmd.description || cmd.descriptionKey) && (
 												<span className="text-[10px] opacity-70">
-													{cmd.description}
+													{cmd.description ??
+														(cmd.descriptionKey ? t(cmd.descriptionKey) : "")}
 												</span>
 											)}
 										</button>
 									))}
 									{slashLoading && (
 										<div className="px-3 py-1 text-[10px] text-muted-foreground">
-											Loading...
+											{t("composer.slash.loading")}
 										</div>
 									)}
 								</>
@@ -1349,7 +1369,9 @@ function ChatInputBarImpl({
 						>
 							{mentionFiles.length === 0 ? (
 								<div className="px-3 py-2 text-sm text-muted-foreground">
-									{mentionLoading ? "Searching files..." : "No matching files"}
+									{mentionLoading
+										? t("composer.mention.searching")
+										: t("composer.mention.noMatches")}
 								</div>
 							) : (
 								<>
@@ -1373,7 +1395,7 @@ function ChatInputBarImpl({
 									))}
 									{mentionLoading && (
 										<div className="px-3 py-1 text-[10px] text-muted-foreground">
-											Updating...
+											{t("composer.mention.updating")}
 										</div>
 									)}
 								</>
@@ -1401,7 +1423,9 @@ function ChatInputBarImpl({
 								className="flex shrink-0 items-center gap-1.5 self-center text-xs text-muted-foreground"
 							>
 								<Spinner className="size-3.5" />
-								<span className="sr-only">Transcribing voice input</span>
+								<span className="sr-only">
+									{t("composer.speech.transcribing")}
+								</span>
 							</output>
 						)}
 						<AgentComposerTextarea
@@ -1541,21 +1565,21 @@ function ChatInputBarImpl({
 							}
 							placeholder={
 								speechInputProcessing
-									? "Transcribing voice input…"
+									? t("composer.placeholder.transcribing")
 									: needsCloudRepository
-										? "Choose a repository"
+										? t("composer.placeholder.chooseRepository")
 										: (placeholder ??
 											(isBusy && variant !== "welcome"
 												? isCompacting
-													? "Compacting... click Stop to cancel"
+													? t("composer.placeholder.compacting")
 													: promptsInQueue.length > 0
-														? "Agent is working... submit to queue another message, or Enter to send the first message from the queue"
-														: "Agent is working... submit to queue another message"
+														? t("composer.placeholder.workingQueued")
+														: t("composer.placeholder.working")
 												: executionTarget === "cloud"
-													? "Describe what Cline should do in this repository."
+													? t("composer.placeholder.cloud")
 													: variant === "welcome"
-														? "Ask to make changes, @mention files, reference #PRs, or run /commands."
-														: "Enter your question or type / for commands or @ for context"))
+														? t("composer.placeholder.welcome")
+														: t("composer.placeholder.default")))
 							}
 							readOnly={speechInputActive || readOnly}
 							ref={promptInputRef}
@@ -1573,15 +1597,15 @@ function ChatInputBarImpl({
 									aria-live="polite"
 									className="max-w-40 text-right text-[11px] leading-4 text-muted-foreground"
 								>
-									Repository required
+									{t("composer.repositoryRequired")}
 								</span>
 							) : null}
 							{canAbort && (
 								<AgentComposerStopButton
-									aria-label="Stop agent"
+									aria-label={t("composer.stop.ariaLabel")}
 									variant={variant}
 									onClick={onAbort}
-									title="Stop the agent (Esc)"
+									title={t("composer.stop.title")}
 									type="button"
 								>
 									<CircleStop className="size-3" />
@@ -1599,9 +1623,8 @@ function ChatInputBarImpl({
 									onError={handleSpeechInputError}
 									onNetworkFallback={() =>
 										toast({
-											title: "Switched to browser speech recognition",
-											description:
-												"The voice provider could not be reached. Click the microphone and repeat any missing speech. Browser recognition may also require internet access.",
+											title: t("composer.speech.fallback.title"),
+											description: t("composer.speech.fallback.description"),
 										})
 									}
 									onProcessingChange={setSpeechInputProcessing}
@@ -1610,19 +1633,22 @@ function ChatInputBarImpl({
 									onStreamingStart={handleStreamingTranscriptionStart}
 									onTranscriptionChange={handleStreamingTranscriptionChange}
 									recordingMode="streaming"
-									title={`Transcribe live with ${transcriptionTarget.providerName} / ${transcriptionTarget.modelName}`}
+									title={t("composer.speech.liveTitle", {
+										provider: transcriptionTarget.providerName,
+										model: transcriptionTarget.modelName,
+									})}
 								/>
 							) : null}
 							{(!isBusy || canSend) && (
 								<AgentComposerSendButton
-									aria-label="Send message"
+									aria-label={t("composer.send.ariaLabel")}
 									variant={variant}
 									disabled={!canSend}
 									onClick={handleSend}
 									title={
 										needsCloudRepository
-											? "Choose a repository"
-											: "Send (Enter)"
+											? t("composer.placeholder.chooseRepository")
+											: t("composer.send.title")
 									}
 									type="button"
 								>
@@ -1634,8 +1660,7 @@ function ChatInputBarImpl({
 				</div>
 				{unsupportedDraftImageCount > 0 && (
 					<output className="block px-2 text-sm text-destructive">
-						This model doesn’t support the attached images. Remove them or
-						choose a model that supports images before sending.
+						{t("composer.imagesUnsupportedOutput")}
 					</output>
 				)}
 				{attachments.length > 0 && (
@@ -1645,9 +1670,14 @@ function ChatInputBarImpl({
 								className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-1 text-sm text-foreground"
 								key={attachment.id}
 							>
-								{attachment.isImage ? "image:" : "file:"} {attachment.name}
+								{attachment.isImage
+									? t("composer.attachment.image")
+									: t("composer.attachment.file")}{" "}
+								{attachment.name}
 								<button
-									aria-label={`Remove ${attachment.name}`}
+									aria-label={t("composer.attachment.remove", {
+										name: attachment.name,
+									})}
 									className="rounded-sm p-0.5 text-muted-foreground hover:bg-surface-hover hover:text-foreground"
 									onClick={() => onRemoveAttachment(attachment.id)}
 									type="button"
@@ -1665,14 +1695,16 @@ function ChatInputBarImpl({
 				<AgentComposerSettingsGroup className="group-data-[compact]/composer:flex-none">
 					<button
 						aria-label={
-							executionTarget === "cloud" ? "Attach images" : "Attach files"
+							executionTarget === "cloud"
+								? t("composer.attach.images")
+								: t("composer.attach.files")
 						}
 						title={
 							executionTarget === "cloud"
-								? "Attach images"
+								? t("composer.attach.images")
 								: imagesUnsupported
-									? "Attach files (this model doesn’t support images)"
-									: "Attach files"
+									? t("composer.attach.filesNoImages")
+									: t("composer.attach.files")
 						}
 						className="rounded-md p-2 text-muted-foreground hover:bg-surface-hover"
 						onClick={() => fileInputRef.current?.click()}
@@ -1733,14 +1765,14 @@ function ChatInputBarImpl({
 						value={EFFORT_LEVELS[effortIndex]?.value ?? "low"}
 					>
 						<SelectTrigger
-							aria-label="Thinking level"
+							aria-label={t("composer.thinking.ariaLabel")}
 							className="gap-1.5 border-0 px-2 text-sm shadow-none data-[size=sm]:h-7 [&>svg:last-child]:hidden group-data-[compact]/composer:size-7 group-data-[compact]/composer:shrink-0 group-data-[compact]/composer:justify-center group-data-[compact]/composer:p-0 bg-transparent! hover:bg-surface-hover!"
 							size="sm"
 							title={
 								cloudSettingsLocked
-									? "Thinking level is fixed when a cloud session starts"
+									? t("composer.thinking.cloudLocked")
 									: modelSupportsReasoning === false
-										? "The selected model does not report reasoning support"
+										? t("composer.thinking.noSupport")
 										: undefined
 							}
 						>
@@ -1752,7 +1784,7 @@ function ChatInputBarImpl({
 						<SelectContent align="start">
 							{EFFORT_LEVELS.map((option) => (
 								<SelectItem key={option.value} value={option.value}>
-									{option.label}
+									{t(option.labelKey)}
 								</SelectItem>
 							))}
 						</SelectContent>
@@ -1772,8 +1804,8 @@ function ChatInputBarImpl({
 								const label = m === "plan" ? "Plan" : "Act";
 								const modeDescription =
 									m === "plan"
-										? "In Plan mode, Cline will gather information to architect a plan"
-										: "In Act mode, Cline will complete the task immediately";
+										? t("composer.mode.plan.description")
+										: t("composer.mode.act.description");
 								return (
 									<button
 										aria-pressed={active}
@@ -1791,7 +1823,7 @@ function ChatInputBarImpl({
 										}}
 										title={
 											modeToggleAccelerator
-												? `${modeDescription} — Toggle with ${formatAccelerator(modeToggleAccelerator)}`
+												? `${modeDescription} — ${t("composer.mode.toggleWith", { accelerator: formatAccelerator(modeToggleAccelerator) })}`
 												: modeDescription
 										}
 										type="button"
@@ -1887,6 +1919,8 @@ const ModelSelector = memo(function ModelSelector({
 	/** Opens Settings → Providers; adds a "set up another provider" row when set. */
 	onOpenModelSettings?: () => void;
 }) {
+	const { t } = useLocale();
+
 	const [providerModels, setProviderModels] = useState<
 		Record<string, string[]>
 	>(includeCloudModels ? {} : FALLBACK_PROVIDER_MODELS);
@@ -2173,7 +2207,7 @@ const ModelSelector = memo(function ModelSelector({
 				? {
 						sections: [
 							...(modelPicker.sections ?? []),
-							{ id: "current", label: "Current model" },
+							{ id: "current", label: t("composer.model.currentSection") },
 						],
 					}
 				: {}),
@@ -2184,6 +2218,7 @@ const ModelSelector = memo(function ModelSelector({
 		pickerModelIds,
 		resolvedModel,
 		resolvedProvider,
+		t,
 	]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: catalogRevision is a reload signal.
@@ -2461,28 +2496,28 @@ const ModelSelector = memo(function ModelSelector({
 				? [
 						{
 							icon: <Plus className="size-3 shrink-0 text-muted-foreground" />,
-							label: "Set up another provider",
+							label: t("composer.model.setUpAnother"),
 							value: ADD_PROVIDER_OPTION_VALUE,
 						},
 					]
 				: []),
 		],
-		[onOpenModelSettings, providerNames, providers],
+		[onOpenModelSettings, providerNames, providers, t],
 	);
 	const selectedModelLabel =
 		visibleModelPicker.options.find((option) => option.value === resolvedModel)
 			?.label ?? resolvedModel;
 	const renderProviderSelect = (triggerClassName: string) => (
 		<SearchCombobox
-			ariaLabel="Provider"
+			ariaLabel={t("composer.model.provider")}
 			className={triggerClassName}
 			disabled={isBusy || providers.length === 0}
-			emptyText="No providers found."
+			emptyText={t("composer.model.noProviders")}
 			onValueChange={handleProviderSelect}
 			options={providerOptions}
-			placeholder="Provider"
+			placeholder={t("composer.model.provider")}
 			placement="top"
-			searchPlaceholder="Search providers"
+			searchPlaceholder={t("composer.model.searchProviders")}
 			value={resolvedProvider}
 		/>
 	);
@@ -2491,10 +2526,10 @@ const ModelSelector = memo(function ModelSelector({
 		closeMobileMenu = false,
 	) => (
 		<SearchCombobox
-			ariaLabel="Model"
+			ariaLabel={t("composer.model.model")}
 			className={triggerClassName}
 			disabled={isBusy || visibleModelPicker.options.length === 0}
-			emptyText="No models found."
+			emptyText={t("composer.model.noModels")}
 			onOpen={refreshActiveProviderModels}
 			onValueChange={(value) => {
 				handleModelSelect(value);
@@ -2502,9 +2537,9 @@ const ModelSelector = memo(function ModelSelector({
 			}}
 			options={visibleModelPicker.options}
 			panelWidth="20rem"
-			placeholder="Model"
+			placeholder={t("composer.model.model")}
 			placement="top"
-			searchPlaceholder="Search models"
+			searchPlaceholder={t("composer.model.searchModels")}
 			sections={visibleModelPicker.sections}
 			value={resolvedModel}
 		/>
@@ -2521,7 +2556,7 @@ const ModelSelector = memo(function ModelSelector({
 				onClick={refreshActiveProviderModels}
 				type="button"
 			>
-				Could not load cloud models. Retry
+				{t("composer.model.cloudRetry")}
 			</button>
 		);
 	}
@@ -2530,11 +2565,11 @@ const ModelSelector = memo(function ModelSelector({
 			<button
 				aria-expanded={mobileOpen}
 				aria-haspopup="dialog"
-				aria-label="Model and provider"
+				aria-label={t("composer.model.mobileAriaLabel")}
 				className="hidden size-7 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 group-data-[compact]/composer:inline-flex"
 				disabled={isBusy || providers.length === 0}
 				onClick={() => setMobileOpen((current) => !current)}
-				title={`${providerNames[resolvedProvider]?.trim() || resolvedProvider || "Provider"} / ${selectedModelLabel || "Model"}`}
+				title={`${providerNames[resolvedProvider]?.trim() || resolvedProvider || t("composer.model.provider")} / ${selectedModelLabel || t("composer.model.model")}`}
 				type="button"
 			>
 				<Cpu className="size-3.5" />
@@ -2543,7 +2578,7 @@ const ModelSelector = memo(function ModelSelector({
 			{mobileOpen ? (
 				<>
 					<button
-						aria-label="Close model selector"
+						aria-label={t("composer.model.closeSelector")}
 						className="fixed inset-0 z-40 hidden cursor-default opacity-0 group-data-[compact]/composer:block"
 						onClick={() => setMobileOpen(false)}
 						type="button"
@@ -2551,7 +2586,7 @@ const ModelSelector = memo(function ModelSelector({
 					<div className="absolute bottom-full left-0 z-50 mb-2 hidden w-64 max-w-[calc(100vw-2rem)] space-y-3 rounded-lg border border-border bg-popover p-3 shadow-xl animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 motion-reduce:animate-none group-data-[compact]/composer:block">
 						<div className="space-y-1">
 							<div className="text-xs font-medium text-muted-foreground">
-								Provider
+								{t("composer.model.provider")}
 							</div>
 							{renderProviderSelect(
 								"w-full max-w-none justify-between text-sm",
@@ -2559,7 +2594,7 @@ const ModelSelector = memo(function ModelSelector({
 						</div>
 						<div className="space-y-1">
 							<div className="text-xs font-medium text-muted-foreground">
-								Model
+								{t("composer.model.model")}
 							</div>
 							{renderModelSelect(
 								"w-full max-w-none justify-between text-sm",

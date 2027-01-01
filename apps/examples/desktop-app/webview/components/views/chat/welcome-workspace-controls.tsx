@@ -40,6 +40,7 @@ import {
 	normalizeCloudRepositoryUrl,
 	preferredCloudBranch,
 } from "@/lib/cloud-repositories";
+import { useLocale } from "@/lib/i18n";
 import { scrollCurrentOptionIntoView } from "@/lib/scroll-current-option";
 import { cn } from "@/lib/utils";
 import type { WorkIn } from "@/lib/work-in-selection";
@@ -92,6 +93,8 @@ function CloudRepositoryPicker({
 	onListRepositories: () => Promise<CloudRepositoryListResult>;
 	onOpenExternalUrl: (url: string) => Promise<void>;
 }) {
+	const { t } = useLocale();
+
 	const [query, setQuery] = useState("");
 	const [reloadKey, setReloadKey] = useState(0);
 	const [result, setResult] = useState<CloudRepositoryListResult>();
@@ -132,7 +135,7 @@ function CloudRepositoryPicker({
 				aria-haspopup="dialog"
 				className={cn(TRIGGER_CLASS, "min-w-0 max-w-full")}
 				onClick={onToggle}
-				title={repoUrl || "Select a connected GitHub repository"}
+				title={repoUrl || t("chat.welcome.selectConnectedRepository")}
 				type="button"
 			>
 				<Github
@@ -142,7 +145,7 @@ function CloudRepositoryPicker({
 				<span className="max-w-56 truncate">
 					{repoUrl
 						? cloudRepositoryLabel(repoUrl, "Cloud repo")
-						: "Select repository…"}
+						: t("chat.welcome.selectRepository")}
 				</span>
 			</button>
 
@@ -150,45 +153,48 @@ function CloudRepositoryPicker({
 				<div
 					className={PANEL_CLASS}
 					role="dialog"
-					aria-label="Cloud repository"
+					aria-label={t("chat.welcome.cloudRepository")}
 				>
 					{result?.connected !== false ? (
 						<SearchInput
 							onChange={setQuery}
-							placeholder="Search repositories…"
+							placeholder={t("chat.welcome.searchRepositories")}
 							value={query}
 						/>
 					) : null}
 					<div className="max-h-72 overflow-y-auto p-1.5">
 						{status === "loading" ? (
-							<PickerStatus icon="loading" message="Loading repositories…" />
+							<PickerStatus
+								icon="loading"
+								message={t("chat.welcome.loadingRepositories")}
+							/>
 						) : status === "error" ? (
-							<PickerStatus message="Could not load repositories.">
+							<PickerStatus message={t("chat.welcome.couldntLoadRepositories")}>
 								<Button
 									onClick={() => setReloadKey((current) => current + 1)}
 									size="sm"
 									variant="ghost"
 								>
 									<RefreshCcw aria-hidden="true" className="size-3" />
-									Retry
+									{t("chat.welcome.retry")}
 								</Button>
 							</PickerStatus>
 						) : result?.connected === false ? (
-							<PickerStatus message="Connect GitHub to select a repository.">
+							<PickerStatus message={t("chat.welcome.connectGitHubToSelect")}>
 								<Button
 									onClick={() => void onOpenExternalUrl(result.connectUrl)}
 									size="sm"
 									variant="ghost"
 								>
-									Connect GitHub
+									{t("chat.welcome.connectGitHub")}
 								</Button>
 							</PickerStatus>
 						) : filteredRepositories.length === 0 ? (
 							<PickerStatus
 								message={
 									repositories.length === 0
-										? "No connected repositories."
-										: "No repositories found."
+										? t("chat.welcome.noConnectedRepositories")
+										: t("chat.welcome.noRepositoriesFound")
 								}
 							/>
 						) : (
@@ -241,6 +247,8 @@ function CloudBranchPicker({
 		options?: CloudBranchListOptions,
 	) => Promise<CloudBranchListResult>;
 }) {
+	const { t } = useLocale();
+
 	const [query, setQuery] = useState("");
 	const [debouncedQuery, setDebouncedQuery] = useState("");
 	const [reloadKey, setReloadKey] = useState(0);
@@ -407,8 +415,8 @@ function CloudBranchPicker({
 				onClick={onToggle}
 				title={
 					status === "unavailable"
-						? `Using the repository default branch${branch ? `: ${branch}` : ""}`
-						: branch || "Select a branch"
+						? `${t("chat.welcome.usingDefaultBranch")}${branch ? `: ${branch}` : ""}`
+						: branch || t("chat.welcome.selectBranch")
 				}
 				type="button"
 			>
@@ -419,17 +427,21 @@ function CloudBranchPicker({
 				<span className="max-w-48 truncate">
 					{status === "unavailable"
 						? branch
-							? `${branch} (default)`
-							: "Default branch"
-						: branch || "Select branch…"}
+							? `${branch} (${t("chat.welcome.default")})`
+							: t("chat.welcome.defaultBranch")
+						: branch || t("chat.welcome.selectBranchEllipsis")}
 				</span>
 			</button>
 
 			{open && repositoryId && status !== "unavailable" ? (
-				<div className={PANEL_CLASS} role="dialog" aria-label="Cloud branch">
+				<div
+					className={PANEL_CLASS}
+					role="dialog"
+					aria-label={t("chat.welcome.cloudBranch")}
+				>
 					<SearchInput
 						onChange={setQuery}
-						placeholder="Search branches…"
+						placeholder={t("chat.welcome.searchBranchesCloud")}
 						value={query}
 					/>
 					<div
@@ -439,21 +451,25 @@ function CloudBranchPicker({
 						{status === "loading" || searchPending ? (
 							<PickerStatus
 								icon="loading"
-								message={query.trim() ? "Searching…" : "Loading branches…"}
+								message={
+									query.trim()
+										? t("chat.welcome.searching")
+										: t("chat.welcome.loadingBranches")
+								}
 							/>
 						) : status === "error" ? (
-							<PickerStatus message="Could not load branches.">
+							<PickerStatus message={t("chat.welcome.couldntLoadBranches")}>
 								<Button
 									onClick={() => setReloadKey((current) => current + 1)}
 									size="sm"
 									variant="ghost"
 								>
 									<RefreshCcw aria-hidden="true" className="size-3" />
-									Retry
+									{t("chat.welcome.retry")}
 								</Button>
 							</PickerStatus>
 						) : branches.length === 0 ? (
-							<PickerStatus message="No branches found." />
+							<PickerStatus message={t("chat.welcome.noBranchesFoundCloud")} />
 						) : (
 							branches.map((item) => (
 								<Button
@@ -479,7 +495,7 @@ function CloudBranchPicker({
 								className="px-3 py-2 text-center text-xs text-muted-foreground"
 								ref={loadMoreRef}
 							>
-								{loadingMore ? "Loading more branches…" : null}
+								{loadingMore ? t("chat.welcome.loadingMoreBranches") : null}
 							</div>
 						) : null}
 						{loadMoreError ? (
@@ -489,7 +505,7 @@ function CloudBranchPicker({
 								onClick={() => void loadMore()}
 								variant="ghost"
 							>
-								Could not load more branches — Retry
+								{t("chat.welcome.loadMoreRetry")}
 							</Button>
 						) : null}
 					</div>
@@ -577,6 +593,8 @@ function WorkspacePicker({
 	onPickWorkspaceDirectory: (initialPath?: string) => Promise<string | null>;
 	onSelectChat: () => Promise<boolean>;
 }) {
+	const { t } = useLocale();
+
 	const [search, setSearch] = useState("");
 	const [switching, setSwitching] = useState(false);
 	const [picking, setPicking] = useState(false);
@@ -645,9 +663,7 @@ function WorkspacePicker({
 			onClose();
 			return;
 		}
-		setError(
-			`Couldn't open "${next}". Check that the folder exists and try again.`,
-		);
+		setError(t("chat.welcome.couldntOpen", { path: next }));
 	};
 
 	const handleAddWorkspace = async () => {
@@ -663,7 +679,7 @@ function WorkspacePicker({
 			setError(
 				pickError instanceof Error && pickError.message.trim()
 					? pickError.message
-					: "The folder picker could not be opened. Type a folder path above instead.",
+					: t("chat.welcome.folderPickerFailed"),
 			);
 		} finally {
 			setPicking(false);
@@ -705,7 +721,7 @@ function WorkspacePicker({
 							setSearch(value);
 							setError(null);
 						}}
-						placeholder="Search workspaces, or type a folder path"
+						placeholder={t("chat.welcome.searchWorkspaces")}
 						value={search}
 					/>
 					<div className="p-1.5">
@@ -718,7 +734,7 @@ function WorkspacePicker({
 							>
 								<Folder className="size-3 shrink-0 text-muted-foreground" />
 								<span className="truncate text-xs text-foreground">
-									Open folder “{search.trim()}”
+									{t("chat.welcome.openFolder", { path: search.trim() })}
 								</span>
 							</Button>
 						)}
@@ -729,8 +745,8 @@ function WorkspacePicker({
 							{filteredWorkspaces.length === 0 ? (
 								<div className="px-2 py-2 text-xs text-muted-foreground">
 									{looksLikeFolderPath(search)
-										? "Press the option above to open this folder"
-										: "No workspaces found — type a full folder path to add one"}
+										? t("chat.welcome.pressOptionAbove")
+										: t("chat.welcome.noWorkspacesFound")}
 								</div>
 							) : (
 								filteredWorkspaces.map((path) => {
@@ -772,7 +788,9 @@ function WorkspacePicker({
 							variant="ghost"
 						>
 							<Plus className="size-3" />
-							{picking ? "Opening folder picker..." : "Open folder..."}
+							{picking
+								? t("chat.welcome.openingFolderPicker")
+								: t("chat.welcome.openFolderButton")}
 						</Button>
 						<Button
 							className="w-full justify-start text-xs text-muted-foreground"
@@ -782,7 +800,9 @@ function WorkspacePicker({
 							variant="ghost"
 						>
 							<FilePlus2 className="size-3" />
-							{selectingChat ? "Switching to chat..." : "Just chat"}
+							{selectingChat
+								? t("chat.welcome.switchingToChat")
+								: t("chat.welcome.justChat")}
 						</Button>
 						{error && (
 							<div className="mt-1 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive">
@@ -812,6 +832,8 @@ function BranchPicker({
 	onListGitBranches: () => Promise<{ current: string; branches: string[] }>;
 	onSwitchGitBranch: (branch: string) => Promise<boolean>;
 }) {
+	const { t } = useLocale();
+
 	const [search, setSearch] = useState("");
 	const [branches, setBranches] = useState<string[]>([]);
 	const [loading, setLoading] = useState(false);
@@ -877,13 +899,13 @@ function BranchPicker({
 				<div className={PANEL_CLASS}>
 					<SearchInput
 						onChange={setSearch}
-						placeholder="Search branches"
+						placeholder={t("chat.welcome.searchBranches")}
 						value={search}
 					/>
 					<div className="p-1.5">
 						{loading ? (
 							<div className="px-2 py-4 text-xs text-muted-foreground">
-								Loading...
+								{t("chat.welcome.loading")}
 							</div>
 						) : (
 							<div
@@ -892,7 +914,7 @@ function BranchPicker({
 							>
 								{filteredBranches.length === 0 ? (
 									<div className="px-2 py-2 text-xs text-muted-foreground">
-										No branches found
+										{t("chat.welcome.noBranchesFound")}
 									</div>
 								) : (
 									filteredBranches.map((branch) => (
@@ -935,6 +957,7 @@ function WorktreeToggle({
 	value: WorkIn;
 	onChange: (next: WorkIn) => void;
 }) {
+	const { t } = useLocale();
 	const switchId = useId();
 	return (
 		<span className="inline-flex shrink-0 items-center gap-1.5 pl-1">
@@ -949,12 +972,12 @@ function WorktreeToggle({
 						onChange(checked ? "worktree" : "local")
 					}
 				/>
-				Worktree
+				{t("chat.welcome.worktree")}
 			</label>
 			<Tooltip>
 				<TooltipTrigger asChild>
 					<button
-						aria-label="About worktrees"
+						aria-label={t("chat.welcome.aboutWorktrees")}
 						className="inline-flex rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 						type="button"
 					>
@@ -962,8 +985,7 @@ function WorktreeToggle({
 					</button>
 				</TooltipTrigger>
 				<TooltipContent className="max-w-64" side="top" sideOffset={6}>
-					Runs the task on a separate copy of this folder on its own branch, so
-					your files stay untouched until you merge.
+					{t("chat.welcome.worktreeTooltip")}
 				</TooltipContent>
 			</Tooltip>
 		</span>
@@ -1026,6 +1048,8 @@ export function WelcomeWorkspaceControls({
 	workIn?: WorkIn;
 	onWorkInChange?: (next: WorkIn) => void;
 }) {
+	const { t } = useLocale();
+
 	const [openMenu, setOpenMenu] = useState<
 		"workspace" | "branch" | "cloud-repository" | "cloud-branch" | null
 	>(null);
@@ -1144,7 +1168,9 @@ export function WelcomeWorkspaceControls({
 						variant="outline"
 					>
 						<LogIn className="size-3.5" />
-						{signingIn ? "Waiting for browser..." : "Sign in to use Cloud"}
+						{signingIn
+							? t("chat.welcome.waitingForBrowser")
+							: t("chat.welcome.signInCloud")}
 					</Button>
 				)
 			) : (

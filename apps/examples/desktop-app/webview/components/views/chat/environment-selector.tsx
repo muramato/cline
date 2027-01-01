@@ -12,6 +12,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useFeatureFlags } from "@/hooks/use-feature-flags";
+import { useLocale } from "@/lib/i18n";
 import type { RemoteEnvironmentProfile } from "@/lib/remote-environments";
 import { LOCAL_WORKSPACE_ENVIRONMENT_ID } from "@/lib/workspace-paths";
 
@@ -88,6 +89,8 @@ export function EnvironmentSelector({
 	onSelectEnvironment,
 	onAddSshHost,
 }: EnvironmentSelectorProps) {
+	const { t } = useLocale();
+
 	const model = useMemo(
 		() => buildEnvironmentSelectorModel(activeEnvironmentId, profiles),
 		[activeEnvironmentId, profiles],
@@ -138,7 +141,7 @@ export function EnvironmentSelector({
 			return (
 				<span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
 					<Loader2 className="size-3 animate-spin" />
-					Connecting
+					{t("chat.env.connecting")}
 				</span>
 			);
 		}
@@ -149,11 +152,11 @@ export function EnvironmentSelector({
 		<DropdownMenu onOpenChange={setOpen} open={open}>
 			<DropdownMenuTrigger asChild>
 				<Button
-					aria-label={`Environment: ${activeLabel}`}
+					aria-label={t("chat.env.environmentLabel", { label: activeLabel })}
 					className="size-9 shrink-0 rounded-md border border-border/70 bg-background/80 p-0 text-foreground shadow-none transition-colors hover:bg-accent hover:text-foreground"
 					disabled={busy}
 					id="environment-selector-btn"
-					title={`Environment: ${activeLabel}`}
+					title={t("chat.env.environmentLabel", { label: activeLabel })}
 					variant="ghost"
 				>
 					{busy ? (
@@ -196,7 +199,7 @@ export function EnvironmentSelector({
 							<span className="uppercase">Cloud</span>
 							{!cloudEnabled ? (
 								<span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal normal-case tracking-normal text-muted-foreground">
-									Coming soon
+									{t("chat.env.comingSoon")}
 								</span>
 							) : cloudSelected ? (
 								<Check className="ml-auto" />
@@ -209,11 +212,11 @@ export function EnvironmentSelector({
 				<div className="flex items-center justify-between">
 					<DropdownMenuLabel className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
 						<Server className="size-4" />
-						Remote
+						{t("chat.env.remote")}
 					</DropdownMenuLabel>
 					<DropdownMenuItem
-						aria-label="Add SSH Host"
-						title="Add SSH Host"
+						aria-label={t("chat.env.addSshHost")}
+						title={t("chat.env.addSshHost")}
 						className="mr-1 size-6 justify-center p-0"
 						disabled={busy}
 						onSelect={onAddSshHost}
@@ -241,7 +244,9 @@ export function EnvironmentSelector({
 					))
 				) : (
 					<DropdownMenuItem disabled>
-						<span className="text-muted-foreground">No SSH hosts saved</span>
+						<span className="text-muted-foreground">
+							{t("chat.env.noSshHosts")}
+						</span>
 					</DropdownMenuItem>
 				)}
 			</DropdownMenuContent>

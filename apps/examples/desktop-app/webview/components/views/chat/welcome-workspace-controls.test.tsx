@@ -7,6 +7,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkIn } from "@/lib/work-in-selection";
 import { WelcomeWorkspaceControls } from "./welcome-workspace-controls";
 
+// The workspace controls consume useLocale; the test tree renders without a
+// LocaleProvider. Serve the real English dictionary so rendered strings stay
+// assertable.
+vi.mock("@/lib/i18n", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/lib/i18n")>();
+	const { translate } = await import("@/lib/i18n/messages");
+	const t = translate.bind(null, "en" as const);
+	return {
+		...actual,
+		useLocale: () => ({
+			locale: "en" as const,
+			setLocale: () => {},
+			t,
+		}),
+	};
+});
+
 let container: HTMLDivElement;
 let root: Root;
 

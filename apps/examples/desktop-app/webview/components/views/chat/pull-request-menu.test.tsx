@@ -13,6 +13,22 @@ vi.mock("@/lib/desktop-client", () => ({
 	desktopClient: { invoke },
 	openExternalUrl,
 }));
+// PullRequestMenu consumes useLocale; the test tree renders without a
+// LocaleProvider. Serve the real English dictionary so rendered strings
+// stay assertable.
+vi.mock("@/lib/i18n", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/lib/i18n")>();
+	const { translate } = await import("@/lib/i18n/messages");
+	const t = translate.bind(null, "en" as const);
+	return {
+		...actual,
+		useLocale: () => ({
+			locale: "en" as const,
+			setLocale: () => {},
+			t,
+		}),
+	};
+});
 const data: PullRequestStatus = {
 	repository: "cline/cline",
 	branch: "feature",
@@ -202,7 +218,7 @@ it("offers the compare form when no PR exists", async () => {
 	await render();
 	expect(trigger()?.getAttribute("aria-label")).toBe("Create a pull request");
 	await openMenu();
-	await select("Create pull request");
+	await select("Create a pull request");
 	expect(openExternalUrl).toHaveBeenCalledWith(data.createUrl);
 });
 
@@ -360,7 +376,7 @@ it("records create intent without claiming a PR was created", async () => {
 	invoke.mockResolvedValue({ ...data, pullRequest: null });
 	await render();
 	await openMenu();
-	await select("Create pull request");
+	await select("Create a pull request");
 	expect(telemetryEvents()).toEqual([
 		{
 			action: "shown",

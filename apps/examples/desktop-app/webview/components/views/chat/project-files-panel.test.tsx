@@ -78,7 +78,12 @@ const { invokeMock, sourceControlState } = vi.hoisted(() => {
 	);
 	return { invokeMock, sourceControlState };
 });
-
+vi.mock("@/lib/i18n", async () => {
+	const { translate } = await import("@/lib/i18n/messages");
+	return {
+	useLocale: () => ({ t: translate.bind(null, "en" as const) }),
+	};
+});
 vi.mock("@/lib/desktop-client", () => ({
 	desktopClient: { invoke: invokeMock },
 }));

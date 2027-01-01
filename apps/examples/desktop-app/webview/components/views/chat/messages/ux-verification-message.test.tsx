@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { type ChatMessage, ChatMessageSchema } from "@/lib/chat-schema";
+import { LocaleProvider } from "@/lib/i18n";
 import { readSessionMessagesSync } from "../../../../../sidecar/session-data/messages";
 import { ChatMessages } from "../chat-messages";
 import { ToolMessageBlock } from "./tool-message-block";
@@ -114,7 +115,11 @@ afterEach(async () => {
 });
 async function render(input = message()) {
 	await act(async () =>
-		root.render(<ToolMessageBlock messages={[input]} isRunActive={false} />),
+		root.render(
+			<LocaleProvider>
+				<ToolMessageBlock messages={[input]} isRunActive={false} />
+			</LocaleProvider>,
+		),
 	);
 }
 async function revealImages() {
@@ -506,46 +511,49 @@ it.each([
 	];
 	await act(async () =>
 		root.render(
-			<ChatMessages
-				sessionId="ses-one"
-				status="completed"
-				chatTransportState="connected"
-				error={null}
-				messages={[
-					{
-						...input,
-						id: "user",
-						role: "user",
-						content: "Check the navigation",
-					},
-					...(publication === "none"
-						? []
-						: [
-								{
-									...input,
-									id: "publication",
-									content: JSON.stringify({
-										toolName: "publish_artifacts",
-										result: { files },
-									}),
-								},
-							]),
-					input,
-					{
-						...input,
-						id: "answer",
-						role: "assistant",
-						content: "Completed checks",
-					},
-				]}
-				pendingAskQuestions={[]}
-				pendingToolApprovals={[]}
-				onAnswerAskQuestion={vi.fn()}
-				onApproveToolApproval={vi.fn()}
-				onRejectToolApproval={vi.fn()}
-			/>,
+			<LocaleProvider>
+				<ChatMessages
+					sessionId="ses-one"
+					status="completed"
+					chatTransportState="connected"
+					error={null}
+					messages={[
+						{
+							...input,
+							id: "user",
+							role: "user",
+							content: "Check the navigation",
+						},
+						...(publication === "none"
+							? []
+							: [
+									{
+										...input,
+										id: "publication",
+										content: JSON.stringify({
+											toolName: "publish_artifacts",
+											result: { files },
+										}),
+									},
+								]),
+						input,
+						{
+							...input,
+							id: "answer",
+							role: "assistant",
+							content: "Completed checks",
+						},
+					]}
+					pendingAskQuestions={[]}
+					pendingToolApprovals={[]}
+					onAnswerAskQuestion={vi.fn()}
+					onApproveToolApproval={vi.fn()}
+					onRejectToolApproval={vi.fn()}
+				/>
+			</LocaleProvider>,
 		),
 	);
+
 	const work = container.querySelector<HTMLButtonElement>(
 		"button.cline-chat-work-trigger",
 	);
@@ -647,18 +655,20 @@ it.each([
 	).map((value) => ChatMessageSchema.parse(value));
 	await act(async () =>
 		root.render(
-			<ChatMessages
-				sessionId="ses-one"
-				status="completed"
-				chatTransportState="connected"
-				error={null}
-				messages={messages}
-				pendingAskQuestions={[]}
-				pendingToolApprovals={[]}
-				onAnswerAskQuestion={vi.fn()}
-				onApproveToolApproval={vi.fn()}
-				onRejectToolApproval={vi.fn()}
-			/>,
+			<LocaleProvider>
+				<ChatMessages
+					sessionId="ses-one"
+					status="completed"
+					chatTransportState="connected"
+					error={null}
+					messages={messages}
+					pendingAskQuestions={[]}
+					pendingToolApprovals={[]}
+					onAnswerAskQuestion={vi.fn()}
+					onApproveToolApproval={vi.fn()}
+					onRejectToolApproval={vi.fn()}
+				/>
+			</LocaleProvider>,
 		),
 	);
 	expect(container.textContent).toContain("Verified navigation");

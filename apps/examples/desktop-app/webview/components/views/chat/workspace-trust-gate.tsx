@@ -5,6 +5,7 @@ import { FolderLock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/hooks/use-toast";
 import { desktopClient } from "@/lib/desktop-client";
+import { useLocale } from "@/lib/i18n";
 
 // Folders confirmed trusted during this run, so returning to one renders
 // straight away instead of waiting on the sidecar again.
@@ -16,6 +17,7 @@ const trustedPaths = new Set<string>();
  * the status is "trusted". An empty path (no project) is always trusted.
  */
 export function useWorkspaceTrust(path: string) {
+	const { t } = useLocale();
 	const [checked, setChecked] = useState<{ path: string; trusted: boolean }>();
 
 	useEffect(() => {
@@ -44,12 +46,12 @@ export function useWorkspaceTrust(path: string) {
 			})
 			.catch((error) =>
 				toast({
-					title: "Couldn't trust this folder",
+					title: t("chat.trustGate.couldntTrust"),
 					description: error instanceof Error ? error.message : String(error),
 					variant: "destructive",
 				}),
 			);
-	}, [path]);
+	}, [path, t]);
 
 	const status: "trusted" | "untrusted" | "checking" =
 		!path || trustedPaths.has(path)
@@ -70,27 +72,37 @@ export function WorkspaceTrustGate({
 	/** Omitted when the thread is tied to this folder and cannot leave it. */
 	onDecline?: () => void;
 }) {
+	const { t } = useLocale();
+
 	return (
 		<div className="flex h-full flex-1 items-center justify-center bg-background p-6">
 			<Banner
 				actions={[
 					...(onDecline
-						? [{ id: "decline", label: "Don't trust", onClick: onDecline }]
+						? [
+								{
+									id: "decline",
+									label: t("chat.trustGate.dontTrust"),
+									onClick: onDecline,
+								},
+							]
 						: []),
-					{ id: "trust", label: "Trust folder", onClick: onTrust },
+					{
+						id: "trust",
+						label: t("chat.trustGate.trustFolder"),
+						onClick: onTrust,
+					},
 				]}
 				className="max-w-xl"
 				description={
 					<>
 						<span className="break-all font-mono text-xs">{path}</span>
 						<br />
-						Cline automatically loads rules, skills, hooks, and plugins from
-						this folder, and can read, edit, and run its files. Only continue if
-						you trust where it came from.
+						{t("chat.trustGate.description")}
 					</>
 				}
 				icon={<FolderLock aria-hidden="true" />}
-				title="Do you trust the files in this folder?"
+				title={t("chat.trustGate.title")}
 				tone="warning"
 			/>
 		</div>

@@ -24,6 +24,22 @@ vi.mock("../message-content", async (importOriginal) => {
 		formatChatMessageContent: vi.fn(actual.formatChatMessageContent),
 	};
 });
+// TranscriptOutline consumes useLocale; the test tree renders without a
+// LocaleProvider. Serve the real English dictionary so aria-labels stay
+// assertable.
+vi.mock("@/lib/i18n", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/lib/i18n")>();
+	const { translate } = await import("@/lib/i18n/messages");
+	const t = translate.bind(null, "en" as const);
+	return {
+		...actual,
+		useLocale: () => ({
+			locale: "en" as const,
+			setLocale: () => {},
+			t,
+		}),
+	};
+});
 
 let container: HTMLDivElement;
 let root: Root;

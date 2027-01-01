@@ -2,6 +2,7 @@
 
 import { AgentImageLightboxContent } from "@cline/ui";
 import type { ChatMessageImage } from "@/lib/chat-schema";
+import { useLocale } from "@/lib/i18n";
 
 export function ChatImageLightbox({
 	image,
@@ -10,16 +11,18 @@ export function ChatImageLightbox({
 	image: ChatMessageImage;
 	onClose: () => void;
 }) {
+	const { t } = useLocale();
+
 	return (
 		<div
-			aria-label="Expanded attachment"
+			aria-label={t("chat.lightbox.expandedAttachment")}
 			aria-modal="true"
 			className="absolute inset-0 z-50 flex items-center justify-center bg-background/95 p-4 backdrop-blur-sm"
 			role="dialog"
 		>
 			<AgentImageLightboxContent
 				src={`data:${image.mediaType};base64,${image.data}`}
-				alt="Expanded attachment"
+				alt={t("chat.lightbox.expandedAttachment")}
 				onClose={onClose}
 			/>
 		</div>
