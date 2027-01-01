@@ -474,11 +474,13 @@ it("does not reprocess settled rows when report references are unchanged", async
 		parse.mockClear();
 		await act(async () =>
 			root.render(
-				<ToolMessageBlock
-					messages={[input]}
-					isRunActive={false}
-					reportedArtifacts={reportedArtifacts}
-				/>,
+				<LocaleProvider>
+					<ToolMessageBlock
+						messages={[input]}
+						isRunActive={false}
+						reportedArtifacts={reportedArtifacts}
+					/>
+				</LocaleProvider>,
 			),
 		);
 	}

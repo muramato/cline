@@ -11,6 +11,7 @@ import {
 	type ArtifactReference,
 	useArtifactResource,
 } from "@/hooks/use-artifact-resource";
+import { useLocale } from "@/lib/i18n";
 
 type Props = GeneratedMediaContentProps & {
 	sessionId: string | null;
@@ -48,6 +49,7 @@ function ResolvedArtifactImage({
 	sessionId: string;
 	reference: ArtifactReference;
 }) {
+	const { t } = useLocale();
 	const container = useRef<HTMLDivElement>(null);
 	const [visible, setVisible] = useState(false);
 	const { state, load, retry, reportLoadError } = useArtifactResource({
@@ -79,7 +81,7 @@ function ResolvedArtifactImage({
 		<div ref={container} data-media-id={media.id} className={className}>
 			{state.status === "error" ? (
 				<output className={classNames?.unavailable ?? className}>
-					Image unavailable.{" "}
+					{t("chat.artifact.imageUnavailable")}{" "}
 					{interactive && (
 						<Button
 							type="button"
@@ -87,7 +89,7 @@ function ResolvedArtifactImage({
 							size="sm"
 							onClick={() => void retry()}
 						>
-							Retry
+							{t("chat.artifact.retry")}
 						</Button>
 					)}
 				</output>
@@ -95,7 +97,7 @@ function ResolvedArtifactImage({
 				// biome-ignore lint/performance/noImgElement: Load the access resource directly without the Next image proxy.
 				<img
 					key={state.attempt}
-					alt={media.name ?? "Published image"}
+					alt={media.name ?? t("chat.artifact.publishedImage")}
 					src={state.resource.url}
 					className={classNames?.image ?? className}
 					referrerPolicy="no-referrer"
@@ -103,7 +105,7 @@ function ResolvedArtifactImage({
 				/>
 			) : (
 				<output className="text-sm text-muted-foreground">
-					Loading image…
+					{t("chat.artifact.loadingImage")}
 				</output>
 			)}
 		</div>

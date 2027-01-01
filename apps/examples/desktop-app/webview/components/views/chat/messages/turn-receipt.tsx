@@ -1,6 +1,7 @@
 "use client";
 
 import { FileDiff } from "lucide-react";
+import { useLocale } from "@/lib/i18n";
 import { type SessionChangeSet, sumChanges } from "@/lib/session-changes";
 import { FileIcon } from "../file-icons";
 
@@ -17,6 +18,7 @@ export function TurnReceipt({
 	changes: SessionChangeSet;
 	onReview: (path?: string) => void;
 }) {
+	const { t } = useLocale();
 	const { additions, deletions } = sumChanges(changes.files);
 	const count = changes.files.length + changes.omitted;
 	const listed = changes.files.slice(0, LISTED_FILES);
@@ -27,21 +29,27 @@ export function TurnReceipt({
 			data-testid="turn-receipt"
 		>
 			<button
-				aria-label={`Review last turn changes: ${count} files, ${additions} additions, ${deletions} deletions`}
+				aria-label={t("chat.turnReceipt.reviewAria", {
+					count,
+					additions,
+					deletions,
+				})}
 				className="flex w-full items-center gap-2 bg-muted/40 px-3 py-1.5 text-left hover:bg-surface-hover"
 				onClick={() => onReview()}
 				type="button"
 			>
 				<FileDiff className="size-3.5 shrink-0 text-muted-foreground" />
 				<span className="font-medium text-foreground">
-					Changed {count} file{count === 1 ? "" : "s"}
+					{count === 1
+						? t("chat.turnReceipt.changedOne", { count })
+						: t("chat.turnReceipt.changedMany", { count })}
 				</span>
 				<span className="font-mono text-[11px]">
 					<span className="text-chart-2">+{additions}</span>{" "}
 					<span className="text-destructive">-{deletions}</span>
 				</span>
 				<span className="ml-auto text-[11px] text-muted-foreground">
-					Review
+					{t("chat.turnReceipt.review")}
 				</span>
 			</button>
 			{listed.map((file) => (
@@ -71,7 +79,9 @@ export function TurnReceipt({
 					onClick={() => onReview()}
 					type="button"
 				>
-					{hidden} more file{hidden === 1 ? "" : "s"}
+					{hidden === 1
+						? t("chat.turnReceipt.moreOne", { count: hidden })
+						: t("chat.turnReceipt.moreMany", { count: hidden })}
 				</button>
 			) : null}
 		</div>
